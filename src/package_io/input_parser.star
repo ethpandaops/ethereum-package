@@ -2566,16 +2566,18 @@ def resolve_activating(
     )
 
 
-# Flags that keep a B execution client peerless for the whole run, so it can only follow its beacon node.
+# Flags that keep a B execution client peerless for the whole run, so it can only follow its beacon node. The P2P
+# listener stays up (Kurtosis waits for the port); with no boot nodes and no discovery, nothing dials it.
 FF_B_EL_ISOLATION = {
-    constants.EL_TYPE.geth: ["--maxpeers=0", "--nodiscover"],
-    constants.EL_TYPE.ethrex: ["--p2p.disabled"],
+    constants.EL_TYPE.geth: ["--maxpeers=0", "--discovery.v5=false"],
+    constants.EL_TYPE.ethrex: ["--p2p.target-peers=0", "--p2p.discv5=false"],
     constants.EL_TYPE.reth: [
         "--disable-discovery",
         "--max-outbound-peers=0",
         "--max-inbound-peers=0",
     ],
     constants.EL_TYPE.besu: ["--max-peers=0", "--discovery-enabled=false"],
+    constants.EL_TYPE.erigon: ["--maxpeers=0", "--discovery.v5=false"],
     constants.EL_TYPE.nethermind: [
         "--Network.MaxActivePeers=0",
         "--Init.DiscoveryEnabled=false",
