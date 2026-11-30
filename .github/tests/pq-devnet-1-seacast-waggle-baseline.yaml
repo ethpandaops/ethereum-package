@@ -1,0 +1,30 @@
+participants:
+  - cl_type: lighthouse
+    cl_image: ethpandaops/lighthouse:pq-devnet-1
+    vc_image: ethpandaops/lighthouse:pq-devnet-1
+    supernode: true
+    count: 2
+  - cl_type: silver
+    cl_image: ethpandaops/silver:pq-devnet-1
+    vc_type: lighthouse
+    vc_image: ethpandaops/lighthouse:pq-devnet-1
+    count: 2
+
+network_params:
+  preset: mainnet
+  gloas_fork_epoch: 0
+  pq_fork_epoch: 0
+  aggregation_cutoff_bps: 4000
+  aggregate_due_bps_pq: 6000
+  aggregator_delay_bps: 500
+  genesis_delay: 120
+
+dora_params:
+  image: ethpandaops/dora:pq-latest
+  env:
+    INDEXER_ATTESTATION_ARRIVALS_ENABLED: "true"
+
+additional_services:
+  - dora
+  - prometheus
+  - grafana
