@@ -124,7 +124,9 @@ def branch_ranges(participants):
 
 def on_branch(items, participants, branch):
     return [
-        item for item, participant in zip(items, participants) if participant.ff_branch == branch
+        item
+        for item, participant in zip(items, participants)
+        if participant.ff_branch == branch
     ]
 
 
@@ -595,7 +597,9 @@ def generate_partition(
     partition = fast_forward.partition
     a_ranges, b_ranges = branch_ranges(participants)
     if a_ranges == "" or b_ranges == "":
-        fail("fast_forward.partition needs validators on both branches (ff_branch: a and b)")
+        fail(
+            "fast_forward.partition needs validators on both branches (ff_branch: a and b)"
+        )
     plan.print(
         "fast_forward.partition: split at slot {0}; A validators {1}, B validators {2}; B runs to slot {3}".format(
             partition.split_slot, a_ranges, b_ranges, partition.b_last_slot
@@ -627,10 +631,7 @@ def generate_partition(
                 validator_count,
                 stop="timeskip --until-slot={0}".format(partition.b_last_slot),
                 output_dir=CHAIN_B_DIR,
-                extra=split
-                + " --proposers="
-                + b_ranges
-                + " --expect-prefix-finality",
+                extra=split + " --proposers=" + b_ranges + " --expect-prefix-finality",
             )
             + " > {0}/generate-b.log 2>&1 &".format(HANDOVER_DIR),
             "gen_b=$!",
