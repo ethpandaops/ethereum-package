@@ -19,11 +19,6 @@ network_params:
   aggregator_delay_bps: 500
   genesis_delay: 120
 
-dora_params:
-  image: ethpandaops/dora:pq-latest
-  env:
-    INDEXER_ATTESTATION_ARRIVALS_ENABLED: "true"
-
 additional_services:
   - dora
   - prometheus

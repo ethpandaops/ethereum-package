@@ -512,6 +512,9 @@ def input_parser(plan, input_args):
             )
         if "image" not in input_args.get("dora_params", {}):
             result["dora_params"]["image"] = constants.DEFAULT_DORA_PQ_IMAGE
+        dora_env = {"INDEXER_ATTESTATION_ARRIVALS_ENABLED": "true"}
+        dora_env.update(result["dora_params"]["env"])
+        result["dora_params"]["env"] = dora_env
         if result["network_params"]["xmss_pubkey_url"] == "":
             result["network_params"][
                 "xmss_pubkey_url"
