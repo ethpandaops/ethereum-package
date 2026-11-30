@@ -2571,11 +2571,7 @@ def resolve_activating(
 FF_B_EL_ISOLATION = {
     constants.EL_TYPE.geth: ["--maxpeers=0", "--discovery.v5=false"],
     constants.EL_TYPE.ethrex: ["--p2p.target-peers=0", "--p2p.discv5=false"],
-    constants.EL_TYPE.reth: [
-        "--disable-discovery",
-        "--max-outbound-peers=0",
-        "--max-inbound-peers=0",
-    ],
+    constants.EL_TYPE.reth: ["--max-outbound-peers=0", "--max-inbound-peers=0"],
     constants.EL_TYPE.besu: ["--max-peers=0", "--discovery-enabled=false"],
     constants.EL_TYPE.erigon: ["--maxpeers=0", "--discovery.v5=false"],
     constants.EL_TYPE.nethermind: [

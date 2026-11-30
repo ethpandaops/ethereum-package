@@ -8,6 +8,7 @@ history), then post-heal gates read from the B nodes, their ELs and the engine s
 report.json into --out and exits non-zero if a gate fails.
 """
 import argparse
+import datetime
 import json
 import os
 import re
@@ -55,12 +56,16 @@ class Enclave:
                 self.services[m.group(1)] = True
 
     def port(self, service, port_id):
+        # Erigon serves JSON-RPC over HTTP on its ws-rpc port.
+        if port_id == "rpc" and service.startswith("el-") and "-erigon-" in service:
+            port_id = "ws-rpc"
         out = sh("kurtosis", "port", "print", self.name, service, port_id).strip()
+        out = out.replace("ws://", "http://")
         return out if out.startswith("http") else "http://" + out
 
     # Kurtosis's log aggregator may be empty here, so read the container log directly (ANSI colours stripped).
     def logs(self, service):
-        cid = sh("docker", "ps", "-aq", "--filter", f"name=^{service}--").split()
+        cid = sh("docker", "ps", "-aq", "--filter", f"name=^{service}--", "--filter", f"label=com.kurtosistech.enclave-name={self.name}").split()
         r = subprocess.run(["docker", "logs", cid[0]], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         return re.sub(r"\x1b\[[0-9;]*m", "", r.stdout)
 
@@ -126,6 +131,10 @@ def snooper_calls(log):
         elif m.group(2) in pending:
             pending.pop(m.group(2))["result"] = doc.get("result", doc.get("error"))
     return calls
+
+
+def utc(stamp):
+    return datetime.datetime.fromisoformat(stamp).replace(tzinfo=datetime.timezone.utc).timestamp()
 
 
 def status_of(call):
@@ -198,6 +207,12 @@ def main():
         gates.results = [g for g in prior["gates"] if g["gate"].startswith("pre")]
         report.update({k: prior[k] for k in ("heal_at", "depth_el_blocks", "a_el_head_at_heal") if k in prior})
         first_a = next(b for b in a_chain if b["slot"] >= S)
+        # The engine calls before the heal, re-read by timestamp (no A payload may reach a B EL before it).
+        a_hashes = {b["el_block_hash"] for b in a_chain if b["slot"] >= S}
+        for n in b_nodes:
+            before = [c for c in snooper_calls(enc.logs(n["snooper"])) if c["t"] and utc(c["t"]) < report["heal_at"] - 1]
+            sent_a = [c for c in before if c["method"] and "newPayload" in c["method"] and c["params"] and c["params"][0].get("blockHash") in a_hashes]
+            gates.check(f"pre4b {n['el']} no A payloads before the heal (from the snooper)", before and not sent_a, {"calls_before_heal": len(before), "a_payloads": len(sent_a)})
     else:
         # ---- Pre-heal gates
         pa = [(b["slot"], b["root"], b["el_block_hash"]) for b in a_chain if b["slot"] < S]
@@ -228,13 +243,19 @@ def main():
                         {"latest": latest, "el_peers": n["pre_heal_el_peers"], "finalized": fin, "b_tip_el": b_tip["el_block_hash"], "a_payloads_sent": len(sent_a), "snooper_calls": len(calls)})
 
         fin_slot = min((prefix_roots[finality(beacon[n["cl"]])["finalized_root"]]["slot"] for n in b_nodes), default=0)
-        missing = []
-        a_entries = [b for b in a_chain if b["slot"] >= fin_slot and b["slot"] <= (head(beacon[a_node]) or {"slot": 0})["slot"]]
-        for b in a_entries:
-            st, _ = http("GET", f"{beacon[a_node]}/eth/v2/beacon/blocks/{b['slot']}")
-            st2, _ = http("GET", f"{beacon[a_node]}/eth/v1/beacon/execution_payload_envelopes/{b['root']}")
-            if st != 200 or st2 != 200:
-                missing.append((b["slot"], st, st2))
+        # A's canonical chain from B's finalized slot to A's head, generated and then live past the handover:
+        # every block and its payload envelope, by the root the A node itself serves at each slot.
+        missing, served = [], []
+        for slot in range(fin_slot, (head(beacon[a_node]) or {"slot": 0})["slot"] + 1):
+            st, doc = http("GET", f"{beacon[a_node]}/eth/v1/beacon/blocks/{slot}/root")
+            if st != 200:
+                continue
+            root = doc["data"]["root"]
+            st2, _ = http("GET", f"{beacon[a_node]}/eth/v1/beacon/execution_payload_envelopes/{root}")
+            served.append(root)
+            if st2 != 200:
+                missing.append((slot, st2))
+        a_entries = [{"root": r} for r in served]
         first_a = next(b for b in a_chain if b["slot"] >= S)
         gates.check("pre5 A node serves blocks and envelopes from B's finalized slot", not missing and any(b["root"] == first_a["root"] for b in a_entries),
                     {"from_slot": fin_slot, "checked": len(a_entries), "missing": missing[:10], "first_divergent_a": {"slot": first_a["slot"], "el": first_a["el_block_number"], "parent_el": None}})
@@ -293,7 +314,7 @@ def main():
         time.sleep(4)
     a_el_by_hash = {b["el_block_hash"]: b for b in a_chain}
     for n in b_nodes:
-        calls = snooper_calls(enc.logs(n["snooper"]))[n["pre_heal_calls"]:]
+        calls = [c for c in snooper_calls(enc.logs(n["snooper"])) if c["t"] and utc(c["t"]) >= report["heal_at"] - 1]
         json.dump(calls, open(f"{out}/{n['snooper']}.post-heal.json", "w"), default=str)
         np_a = [c for c in calls if c["method"] and "newPayload" in c["method"] and c["params"] and c["params"][0].get("blockHash") in a_el_by_hash]
         first = np_a[0] if np_a else None
