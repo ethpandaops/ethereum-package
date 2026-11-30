@@ -93,19 +93,54 @@ def drip_node(node, chain, drip):
         node.late = max(node.late, time.time() - posted)
 
 
-def caught_up(nodes, roots, genesis, sps, last_slot):
-    current = min(wall_slot(genesis, sps), last_slot)
-    expected = roots.get(current)
+# Every node's head is at or past the latest generated block at or before the wall slot; slots may be empty.
+def caught_up(nodes, manifest, genesis, sps):
+    current = wall_slot(genesis, sps)
+    expected = None
+    for b in manifest:
+        if b["slot"] > current:
+            break
+        expected = b
     for n in nodes:
         slot, root = insert.head(n.url)
-        if slot is None or slot < current or (expected is not None and slot == current and root != expected):
+        if slot is None or slot < expected["slot"] or (slot == expected["slot"] and root != expected["root"]):
             return False
     return True
 
 
 # One record per key: its last generated block at or before X, and its last attestation published in a block at or before X.
 # Without per-slot attester records, the generated tip's watermark is used as is: safe, but it may skip duties up to X.
-def interchange_for(chain, handover_slot):
+def interchange_for(chain, handover_slot, merge=None):
+    record = interchange_from_chain(chain, handover_slot)
+    if merge is None:
+        return record
+    return merge_interchange(record, json.load(open(merge)))
+
+
+# Per-key maximum of two interchanges for the same keys: the highest signed block slot, and the highest attestation
+# source and target epochs (EIP-3076 minimal form, which slashing protection treats as lower bounds).
+def merge_interchange(ours, theirs):
+    if ours["metadata"]["genesis_validators_root"] != theirs["metadata"]["genesis_validators_root"]:
+        raise SystemExit("ff-drip: the interchanges to merge are for different chains")
+    other = {r["pubkey"]: r for r in theirs["data"]}
+    data = []
+    for r in ours["data"]:
+        o = other.pop(r["pubkey"], {"signed_blocks": [], "signed_attestations": []})
+        blocks = [int(b["slot"]) for b in r["signed_blocks"] + o["signed_blocks"]]
+        atts = r["signed_attestations"] + o["signed_attestations"]
+        data.append({
+            "pubkey": r["pubkey"],
+            "signed_blocks": [{"slot": str(max(blocks))}] if blocks else [],
+            "signed_attestations": [{
+                "source_epoch": str(max(int(a["source_epoch"]) for a in atts)),
+                "target_epoch": str(max(int(a["target_epoch"]) for a in atts)),
+            }] if atts else [],
+        })
+    data.extend(other.values())
+    return {"metadata": ours["metadata"], "data": data}
+
+
+def interchange_from_chain(chain, handover_slot):
     full = json.load(open(f"{chain}/interchange.json"))
     if not os.path.exists(f"{chain}/attesters.json"):
         print("ff-drip: no attesters.json, using the watermark at the generated tip", flush=True)
@@ -146,6 +181,7 @@ def main():
     ap.add_argument("--vc-lead-seconds", type=int, default=6)
     ap.add_argument("--handover-slot", type=int, default=None)
     ap.add_argument("--el-confirm", default="")
+    ap.add_argument("--merge-interchange", default=None, help="another branch's interchange.json; the watermark takes each key's maximum")
     ap.add_argument("nodes", nargs="+")
     args = ap.parse_args()
 
@@ -154,7 +190,6 @@ def main():
     summary = json.load(open(f"{args.chain}/summary.json"))
     genesis = int(summary["genesis"]["genesis_time"])
     sps = args.seconds_per_slot
-    roots = {b["slot"]: b["root"] for b in manifest}
     last_slot = manifest[-1]["slot"]
     blocks = [b for b in manifest if b["slot"] > args.history_head]
     el_confirm = set(filter(None, args.el_confirm.split(",")))
@@ -172,7 +207,7 @@ def main():
         time.sleep(0.2)
     go = time.time()
     status = {"status": "failed"}
-    if not insert.wait_until(lambda: caught_up(nodes, roots, genesis, sps, last_slot), CAUGHT_UP_TIMEOUT):
+    if not insert.wait_until(lambda: caught_up(nodes, manifest, genesis, sps), CAUGHT_UP_TIMEOUT):
         status["error"] = f"nodes not at the dripped head within {CAUGHT_UP_TIMEOUT}s: " + ", ".join(f"{n.name}@{insert.head(n.url)[0]}" for n in nodes)
     else:
         chosen_wall = wall_slot(genesis, sps)
@@ -187,7 +222,7 @@ def main():
             status["error"] = f"handover slot {handover_slot} is past the generated history (last slot {last_slot})"
         else:
             drip.stop_at(handover_slot)
-            json.dump(interchange_for(args.chain, handover_slot), open(f"{args.out}/interchange.json", "w"))
+            json.dump(interchange_for(args.chain, handover_slot, args.merge_interchange), open(f"{args.out}/interchange.json", "w"))
             vc_start_at = int(slot_start(genesis, sps, handover_slot) - args.vc_lead_seconds)
             status = {
                 "status": "ok",

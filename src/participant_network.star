@@ -645,7 +645,7 @@ def launch_participant_network(
             tempo_otlp_grpc_url=tempo_otlp_grpc_url,
             otel_otlp_grpc_url=otel_otlp_grpc_url,
             vc_binary_artifact=vc_binary_artifact,
-            ff_handover=ff_handover,
+            ff_handover=fast_forward.handover_for(ff_handover, participant),
         )
         if vc_service_config == None:
             continue

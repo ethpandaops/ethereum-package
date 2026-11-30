@@ -3,12 +3,15 @@ static_files = import_module("../static_files/static_files.star")
 vc_shared = import_module("../vc/vc_shared.star")
 
 RETH_SERVICE_NAME = "ff-reth"
+RETH_B_SERVICE_NAME = "ff-reth-b"
 DRIP_SERVICE_NAME = "ff-drip"
 CHECKPOINT_SERVICE_NAME = "ff-checkpoint"
 ENGINE_PORT = 8551
 CHECKPOINT_PORT = 5052
 HANDOVER_ARTIFACT = "ff-handover"
 CHAIN_ARTIFACT = "ff-chain"
+# Branch B's manifest, summary, interchange and attesters, for the drip's watermark merge and the heal gates.
+CHAIN_B_ARTIFACT = "ff-chain-b"
 TAIL_ARTIFACT = "ff-chain-tail"
 INSERT_REPORT_ARTIFACT = "ff-insert-report"
 WATERMARK_ARTIFACT = "ff-watermark"
@@ -16,12 +19,16 @@ NIMBUS_HANDOVER_ARTIFACT = "ff-handover-nimbus"
 DEFAULT_NIMBUS_IMAGE = "ethpandaops/nimbus-eth2:unstable"
 
 CHAIN_DIR = "/ff/chain"
+CHAIN_B_DIR = "/ff/chain-b"
+CHAIN_B_OUT_DIR = "/ff/chain-b-out"
 HANDOVER_DIR = "/ff/handover"
 TAIL_DIR = "/ff/tail"
 REPORT_DIR = "/ff/report"
 WATERMARK_DIR = "/ff/watermark"
 SCRIPTS_DIR = "/ff-scripts"
 GO_FILE = "/tmp/ff-handover-go"
+# A "b" participant's validator client waits for this file, which the heal step creates.
+HEAL_FILE = "/tmp/ff-heal"
 
 # Slots generated past the wall clock, for the blocks published at their own slot times until handover.
 GENERATE_AHEAD_SLOTS = 32
@@ -87,7 +94,38 @@ def new_handover(participants):
     return struct(
         handover_artifact=WATERMARK_ARTIFACT,
         nimbus_artifact=NIMBUS_HANDOVER_ARTIFACT if has_nimbus_vc else None,
+        wait_for_file=None,
     )
+
+
+# A "b" participant's validator client stays off until the heal: B's keys only sign again once B's node follows A.
+def handover_for(ff_handover, participant):
+    if ff_handover == None or participant.ff_branch != "b":
+        return ff_handover
+    return struct(
+        handover_artifact=ff_handover.handover_artifact,
+        nimbus_artifact=ff_handover.nimbus_artifact,
+        wait_for_file=HEAL_FILE,
+    )
+
+
+# Inclusive validator index ranges of the "a" and "b" participants; keys are assigned in participant order.
+def branch_ranges(participants):
+    ranges = {"a": [], "b": []}
+    start = 0
+    for participant in participants:
+        if participant.validator_count > 0:
+            ranges[participant.ff_branch].append(
+                "{0}-{1}".format(start, start + participant.validator_count - 1)
+            )
+        start += participant.validator_count
+    return ",".join(ranges["a"]), ",".join(ranges["b"])
+
+
+def on_branch(items, participants, branch):
+    return [
+        item for item, participant in zip(items, participants) if participant.ff_branch == branch
+    ]
 
 
 def check_participants(participants):
@@ -132,9 +170,9 @@ def describe(plan, fast_forward):
     )
 
 
-def add_reth(plan, fast_forward, el_cl_data, jwt_file):
+def add_reth(plan, fast_forward, el_cl_data, jwt_file, name=RETH_SERVICE_NAME):
     return plan.add_service(
-        name=RETH_SERVICE_NAME,
+        name=name,
         config=ServiceConfig(
             image=fast_forward.el_image,
             cmd=[
@@ -181,10 +219,17 @@ def generator_command(
     final_genesis_timestamp,
     reth,
     validator_count,
+    stop=None,
+    output_dir=CHAIN_DIR,
+    extra="",
 ):
     return (
         "("
-        + generate_command(fast_forward, network_params, final_genesis_timestamp)
+        + (
+            generate_command(fast_forward, network_params, final_genesis_timestamp)
+            if stop == None
+            else stop
+        )
         + " --testnet-dir="
         + constants.GENESIS_DATA_MOUNTPOINT_ON_CLIENTS
         + " --validator-count={0}".format(validator_count)
@@ -192,8 +237,10 @@ def generator_command(
         + " --jwt-secret="
         + constants.JWT_MOUNT_PATH_ON_CONTAINER
         + " --output-dir="
-        + CHAIN_DIR
-        + " --no-json)"
+        + output_dir
+        + " --no-json"
+        + extra
+        + ")"
     )
 
 
@@ -232,16 +279,24 @@ def insert_command(
     all_cl_contexts,
     report_dir,
     timeout,
+    chain_dir=CHAIN_DIR,
+    report_name="insert.json",
+    until="",
 ):
-    return "python3 {0}/insert.py --chain {1} --report {2}/insert.json --seconds-per-slot {3} --until-slot={4} --timeout {5} --el-confirm={6} {7}".format(
+    return "python3 {0}/insert.py --chain {1} --report {2}/{8} --seconds-per-slot {3} {4} --timeout {5} --el-confirm={6} {7}".format(
         SCRIPTS_DIR,
-        CHAIN_DIR,
+        chain_dir,
         report_dir,
         network_params.seconds_per_slot,
-        wall_slot_command(network_params, final_genesis_timestamp),
+        "--until-slot={0}".format(
+            wall_slot_command(network_params, final_genesis_timestamp)
+        )
+        if until == ""
+        else until,
         timeout,
         el_confirm_nodes(all_cl_contexts),
         node_specs(all_el_contexts, all_cl_contexts),
+        report_name,
     )
 
 
@@ -409,6 +464,21 @@ def launch(
         )
         chain_artifact = TAIL_ARTIFACT
         report_artifact = INSERT_REPORT_ARTIFACT
+    elif fast_forward.partition != None:
+        generate_partition(
+            plan,
+            fast_forward,
+            network_params,
+            el_cl_data,
+            jwt_file,
+            all_el_contexts,
+            all_cl_contexts,
+            participants,
+            validator_count,
+            final_genesis_timestamp,
+        )
+        chain_artifact = CHAIN_ARTIFACT
+        report_artifact = HANDOVER_ARTIFACT
     else:
         check_participants(participants)
         describe(plan, fast_forward)
@@ -468,14 +538,17 @@ def launch(
         chain_artifact = CHAIN_ARTIFACT
         report_artifact = HANDOVER_ARTIFACT
 
+    # With a partition, the drip and the handover cover branch A's nodes only; B's nodes wait for the heal.
+    a_el_contexts = on_branch(all_el_contexts, participants, "a")
+    a_cl_contexts = on_branch(all_cl_contexts, participants, "a")
     drip(
         plan,
         fast_forward,
         network_params,
         chain_artifact,
         report_artifact,
-        node_specs(all_el_contexts, all_cl_contexts),
-        el_confirm_nodes(all_cl_contexts),
+        node_specs(a_el_contexts, a_cl_contexts),
+        el_confirm_nodes(a_cl_contexts),
     )
 
     # Teku starts gossip only on a sync-state change or a new peer while near the head; API import triggers neither.
@@ -502,6 +575,134 @@ def launch(
         )
 
 
+# history: full with a partition. Two generators with identical flags share the prefix up to the split slot; then
+# A's validators build branch A (generated past the wall clock like the default path) and B's build branch B for
+# b_epochs. Each branch is published only into its own nodes; B's nodes then sit on B, isolated, until the heal.
+def generate_partition(
+    plan,
+    fast_forward,
+    network_params,
+    el_cl_data,
+    jwt_file,
+    all_el_contexts,
+    all_cl_contexts,
+    participants,
+    validator_count,
+    final_genesis_timestamp,
+):
+    check_participants(participants)
+    describe(plan, fast_forward)
+    partition = fast_forward.partition
+    a_ranges, b_ranges = branch_ranges(participants)
+    if a_ranges == "" or b_ranges == "":
+        fail("fast_forward.partition needs validators on both branches (ff_branch: a and b)")
+    plan.print(
+        "fast_forward.partition: split at slot {0}; A validators {1}, B validators {2}; B runs to slot {3}".format(
+            partition.split_slot, a_ranges, b_ranges, partition.b_last_slot
+        )
+    )
+    reth = add_reth(plan, fast_forward, el_cl_data, jwt_file)
+    reth_b = add_reth(plan, fast_forward, el_cl_data, jwt_file, RETH_B_SERVICE_NAME)
+    upload_scripts(plan)
+    split = " --split-slot={0}".format(partition.split_slot)
+    a_els, a_cls = (
+        on_branch(all_el_contexts, participants, "a"),
+        on_branch(all_cl_contexts, participants, "a"),
+    )
+    b_els, b_cls = (
+        on_branch(all_el_contexts, participants, "b"),
+        on_branch(all_cl_contexts, participants, "b"),
+    )
+    insert_timeout = max(300, fast_forward.target_slot)
+    run = "\n".join(
+        [
+            "set -e",
+            "mkdir -p {0} {1} {2}".format(HANDOVER_DIR, CHAIN_DIR, CHAIN_B_OUT_DIR),
+            "echo gen_start=$(date +%s.%N) > " + HANDOVER_DIR + "/timing.txt",
+            generator_command(
+                fast_forward,
+                network_params,
+                final_genesis_timestamp,
+                reth_b,
+                validator_count,
+                stop="timeskip --until-slot={0}".format(partition.b_last_slot),
+                output_dir=CHAIN_B_DIR,
+                extra=split
+                + " --proposers="
+                + b_ranges
+                + " --expect-prefix-finality",
+            )
+            + " > {0}/generate-b.log 2>&1 &".format(HANDOVER_DIR),
+            "gen_b=$!",
+            generator_command(
+                fast_forward,
+                network_params,
+                final_genesis_timestamp,
+                reth,
+                validator_count,
+                extra=split + " --proposers=" + a_ranges,
+            )
+            + " || { kill $gen_b; exit 1; }",
+            assert_target_command(fast_forward, CHAIN_DIR + "/summary.json")
+            + " || { kill $gen_b; exit 1; }",
+            "echo gen_end=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
+            "cp {0}/interchange.json {0}/summary.json {1}/".format(
+                CHAIN_DIR, HANDOVER_DIR
+            ),
+            insert_command(
+                network_params,
+                final_genesis_timestamp,
+                a_els,
+                a_cls,
+                HANDOVER_DIR,
+                insert_timeout,
+            ),
+            "echo insert_end=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
+            "wait $gen_b || { cat " + HANDOVER_DIR + "/generate-b.log; exit 1; }",
+            "tail -n 3 {0}/generate-b.log".format(HANDOVER_DIR),
+            # B ends before the wall clock and its nodes have no validators yet, so there is no handover gap to check.
+            insert_command(
+                network_params,
+                final_genesis_timestamp,
+                b_els,
+                b_cls,
+                HANDOVER_DIR,
+                insert_timeout,
+                chain_dir=CHAIN_B_DIR,
+                report_name="insert-b.json",
+                until="--no-gap-check",
+            ),
+            "echo insert_b_end=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
+            "cp {0}/manifest.json {0}/summary.json {0}/interchange.json {0}/attesters.json {1}/".format(
+                CHAIN_B_DIR, CHAIN_B_OUT_DIR
+            ),
+            "rm -rf {0} {1}/payloads".format(CHAIN_B_DIR, CHAIN_DIR),
+        ]
+    )
+    plan.run_sh(
+        name="ff-generate-and-insert",
+        description="Generating branches A and B and publishing each into its own beacon nodes",
+        image=fast_forward.image,
+        env_vars={
+            "TIMESKIP_MNEMONIC": network_params.preregistered_validator_keys_mnemonic
+        },
+        files={
+            constants.GENESIS_DATA_MOUNTPOINT_ON_CLIENTS: el_cl_data.files_artifact_uuid,
+            constants.JWT_MOUNTPOINT_ON_CLIENTS: jwt_file,
+            SCRIPTS_DIR: "ff-scripts",
+        },
+        run=run,
+        store=[
+            StoreSpec(src=HANDOVER_DIR, name=HANDOVER_ARTIFACT),
+            StoreSpec(src=CHAIN_DIR, name=CHAIN_ARTIFACT),
+            StoreSpec(src=CHAIN_B_OUT_DIR, name=CHAIN_B_ARTIFACT),
+        ],
+        wait="{0}s".format(generation_wait(fast_forward) + 2 * insert_timeout + 60),
+    )
+    plan.remove_service(name=RETH_SERVICE_NAME)
+    plan.remove_service(name=RETH_B_SERVICE_NAME)
+
+
 # Publishes the generated blocks after the inserted history at their slot times, in the background until handover.
 def drip(
     plan,
@@ -512,18 +713,23 @@ def drip(
     nodes,
     el_confirm,
 ):
+    files = {
+        CHAIN_DIR: chain_artifact,
+        REPORT_DIR: report_artifact,
+        SCRIPTS_DIR: "ff-scripts",
+    }
+    merge = ""
+    if fast_forward.partition != None:
+        files[CHAIN_B_DIR] = CHAIN_B_ARTIFACT
+        merge = " --merge-interchange {0}/interchange.json".format(CHAIN_B_DIR)
     plan.add_service(
         name=DRIP_SERVICE_NAME,
         config=ServiceConfig(
             image=fast_forward.image,
-            files={
-                CHAIN_DIR: chain_artifact,
-                REPORT_DIR: report_artifact,
-                SCRIPTS_DIR: "ff-scripts",
-            },
+            files=files,
             entrypoint=["sh", "-c"],
             cmd=[
-                "exec python3 -u {0}/drip.py --chain {1} --history-head $(python3 -c \"import json; print(json.load(open('{2}/insert.json'))['head_slot'])\") --out {3} --seconds-per-slot {4} --go-file {5} --lead-slots {6} --vc-lead-seconds {7} --el-confirm={8}{9} {10}".format(
+                "exec python3 -u {0}/drip.py --chain {1} --history-head $(python3 -c \"import json; print(json.load(open('{2}/insert.json'))['head_slot'])\") --out {3} --seconds-per-slot {4} --go-file {5} --lead-slots {6} --vc-lead-seconds {7} --el-confirm={8}{9}{11} {10}".format(
                     SCRIPTS_DIR,
                     CHAIN_DIR,
                     REPORT_DIR,
@@ -537,6 +743,7 @@ def drip(
                     if fast_forward.handover_slot == None
                     else " --handover-slot {0}".format(fast_forward.handover_slot),
                     nodes,
+                    merge,
                 )
             ],
         ),

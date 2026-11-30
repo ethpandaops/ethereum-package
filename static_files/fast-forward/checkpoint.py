@@ -110,8 +110,23 @@ class Feed:
             self.cond.notify_all()
 
 
+# Block slots in (after, limit], in order: from manifest.json once the generator wrote it, else from the payload files,
+# which exist for every block up to progress.json's head. Slots without a block (split runs) have neither.
+def block_slots(chain, after, limit):
+    manifest = read_json(f"{chain}/manifest.json")
+    if manifest is not None:
+        return [b["slot"] for b in manifest if after < b["slot"] <= limit]
+    slots = []
+    for name in os.listdir(f"{chain}/payloads"):
+        slot = int(name.split(".")[0])
+        if after < slot <= limit:
+            slots.append(slot)
+    return sorted(slots)
+
+
 def feed_el(engine, chain, feed, stats):
     next_slot, last_hash, last_fcu = 1, None, None
+    fed = 0
     started = time.time()
     statuses = {}
     try:
@@ -121,27 +136,31 @@ def feed_el(engine, chain, feed, stats):
                 return
             if final is not None and next_slot > final:
                 break
-            while next_slot <= limit:
-                method, params, block_hash, fcu = load_payload(chain, next_slot)
+            if final is not None:
+                limit = min(limit, final)
+            for slot in block_slots(chain, next_slot - 1, limit):
+                method, params, block_hash, fcu = load_payload(chain, slot)
                 status = engine.call(method, params)["status"]
                 statuses[status] = statuses.get(status, 0) + 1
                 if status != "VALID":
-                    raise RuntimeError(f"{engine.name}: {method} for slot {next_slot} returned {status}")
+                    raise RuntimeError(f"{engine.name}: {method} for slot {slot} returned {status}")
                 last_hash, last_fcu = block_hash, fcu
-                if next_slot % FCU_EVERY == 0:
+                fed += 1
+                if fed % FCU_EVERY == 0:
                     engine.call(fcu, [{"headBlockHash": last_hash, "safeBlockHash": ZERO_HASH, "finalizedBlockHash": ZERO_HASH}, None])
                 if feed.final is not None and stats.get("fed_at_gen_end") is None:
-                    stats["fed_at_gen_end"] = next_slot - 1
+                    stats["fed_at_gen_end"] = slot - 1
                     stats["gen_end_at_s"] = round(time.time() - started, 2)
-                next_slot += 1
-                stats["fed"] = next_slot - 1
+                stats["fed"] = slot
+            next_slot = max(next_slot, limit + 1)
+            stats["fed"] = next_slot - 1
         if last_hash is None:
             raise RuntimeError(f"{engine.name}: nothing to feed")
         result = engine.call(last_fcu, [{"headBlockHash": last_hash, "safeBlockHash": ZERO_HASH, "finalizedBlockHash": ZERO_HASH}, None])
         head_status = result["payloadStatus"]["status"]
         if head_status != "VALID":
             raise RuntimeError(f"{engine.name}: forkchoice update to the anchor payload {last_hash} returned {head_status}")
-        stats.update(payloads=next_slot - 1, head=last_hash, head_status=head_status, statuses=statuses)
+        stats.update(payloads=fed, head=last_hash, head_status=head_status, statuses=statuses)
     except Exception as e:
         stats["error"] = str(e)
         with feed.cond:
