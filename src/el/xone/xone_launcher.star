@@ -102,7 +102,7 @@ def get_config(
     )
 
     # Public networks are built in (`--chain mainnet|sepolia|hoodi`); a devnet starts from the
-    # generated geth-style genesis.json.
+    # generated geth-style genesis.json as is. An empty datadir is initialised from it on start.
     if network_params.network in constants.PUBLIC_NETWORKS:
         network_args = ["--chain={0}".format(network_params.network)]
     else:
@@ -208,8 +208,9 @@ def get_config(
         "node_selectors": node_selectors,
     }
 
+    # The image runs as the unprivileged user xone, so an injected binary is copied to /tmp.
     el_shared.apply_el_binary_override(
-        config_args, el_binary_artifact, "/usr/local/bin/xone", "xone", cmd
+        config_args, el_binary_artifact, "/tmp/xone", "/tmp/xone", cmd
     )
 
     el_shared.apply_resource_limits(config_args, participant)

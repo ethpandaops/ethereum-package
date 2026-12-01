@@ -282,7 +282,7 @@ participants:
     # - ethereumjs: ethpandaops/ethereumjs:master
     # - nimbus-eth1: statusim/nimbus-eth1:master
     # - ethrex: ethpandaops/ethrex:main
-    # - xone: docker.io/xonesh/xone@sha256:39444ddd54806ee7976c4cfe4011e4c52e2bf2d1b4592f54a31a7dde7b860ae6
+    # - xone: docker.io/xonesh/xone@sha256:39444ddd54806ee7976c4cfe4011e4c52e2bf2d1b4592f54a31a7dde7b860ae6 (linux/amd64 only)
     el_image: ""
 
     # Path to a local EL binary to inject into the container (Docker only)
