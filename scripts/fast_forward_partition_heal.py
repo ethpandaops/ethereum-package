@@ -17,7 +17,9 @@ import sys
 import time
 import urllib.request
 
-SLOTS = 32
+# Set from the A node's /eth/v1/config/spec in main().
+SLOTS = None
+SECONDS_PER_SLOT = None
 EL_TRANSIENT = ("ACCEPTED", "SYNCING")
 
 
@@ -233,6 +235,15 @@ def main():
     cls = sorted(s for s in enc.services if s.startswith("cl-"))
     vcs = sorted(s for s in enc.services if s.startswith("vc-"))
     beacon = {s: enc.port(s, "http") for s in cls}
+    global SLOTS, SECONDS_PER_SLOT
+    _, spec = http("GET", beacon[cls[0]] + "/eth/v1/config/spec")
+    d = spec["data"]
+    SLOTS = int(d["SLOTS_PER_EPOCH"])
+    SECONDS_PER_SLOT = (
+        int(d["SLOT_DURATION_MS"]) / 1000
+        if "SLOT_DURATION_MS" in d
+        else int(d["SECONDS_PER_SLOT"])
+    )
     prior = json.load(open(f"{out}/report.json")) if args.resume else None
     if prior:
         b_cls = [n["cl"] for n in prior["nodes"]["b"]]
@@ -632,7 +643,7 @@ def main():
                 "touch /tmp/ff-heal",
             )
     report["vc_started_at"] = vc_start
-    time.sleep(args.vc_epochs * SLOTS * 12)
+    time.sleep(args.vc_epochs * SLOTS * SECONDS_PER_SLOT)
     for n in b_nodes:
         f0, f1 = fin_heal[n["cl"]], finality(beacon[n["cl"]])
         vlog = enc.logs(n["vc"]) if n["vc"] else ""
