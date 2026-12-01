@@ -118,8 +118,16 @@ def apply_ff_handover(config_args, cmd, exec_command, import_command, ff_handove
     if config_args.get("entrypoint") != None:
         fail("fast_forward cannot wrap a validator client that sets its own entrypoint")
     config_args["files"][FF_HANDOVER_MOUNT] = ff_handover.handover_artifact
+    wait_for_file = ff_handover.wait_for_file
     script = (
-        "set -e; mkdir -p "
+        (
+            ""
+            if wait_for_file == None
+            else "echo ff: waiting for {0}; until [ -f {0} ]; do sleep 1; done; echo ff: {0} found at $(date -u +%H:%M:%S.%N); ".format(
+                wait_for_file
+            )
+        )
+        + "set -e; mkdir -p "
         + FF_VC_DATA_DIR
         + "; "
         + import_command

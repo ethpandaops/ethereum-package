@@ -1024,7 +1024,10 @@ def run(plan, args={}):
         fast_forward.wait_for_target(
             plan,
             args_with_right_defaults.fast_forward,
-            all_cl_contexts,
+            # B's beacon nodes stay on their branch until the heal.
+            fast_forward.on_branch(
+                all_cl_contexts, args_with_right_defaults.participants, "a"
+            ),
             HTTP_PORT_ID_FOR_FACT,
         )
 

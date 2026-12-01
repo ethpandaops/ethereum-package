@@ -77,6 +77,7 @@ PARTICIPANT_CATEGORIES = {
         "vc_beacon_node_indices",
         "checkpoint_sync_enabled",
         "skip_start",
+        "ff_branch",
     ],
 }
 
@@ -491,6 +492,7 @@ SUBCATEGORY_PARAMS = {
         "history",
         "image",
         "el_image",
+        "partition",
     ],
 }
 

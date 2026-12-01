@@ -864,6 +864,7 @@ def input_parser(plan, input_args):
                     else result["checkpoint_sync_enabled"]
                 ),
                 skip_start=participant["skip_start"],
+                ff_branch=participant["ff_branch"],
             )
             for participant in result["participants"]
         ],
@@ -1463,6 +1464,7 @@ def parse_network_params(plan, input_args):
             el_type = constants.EL_TYPE.none
         if result["fast_forward"].enabled:
             apply_fast_forward_participant_defaults(participant)
+        apply_ff_branch_defaults(participant, index, result["fast_forward"])
         cl_type = participant["cl_type"]
         vc_type = participant["vc_type"]
         remote_signer_type = participant["remote_signer_type"]
@@ -2101,6 +2103,8 @@ def default_participant():
         "vc_beacon_node_indices": None,
         "checkpoint_sync_enabled": None,
         "skip_start": False,
+        # fast_forward.partition: "a" (the finalizing majority) or "b" (the stranded minority).
+        "ff_branch": "a",
     }
 
 
@@ -2127,6 +2131,7 @@ def get_default_fast_forward_params():
         "history": "checkpoint",
         "image": "ghcr.io/ethpandaops/timeskip:latest",
         "el_image": "ghcr.io/paradigmxyz/reth:latest",
+        "partition": None,
     }
 
 
@@ -2200,6 +2205,7 @@ def fast_forward_disabled(fast_forward):
         checkpoint_sync_url=None,
         image=fast_forward["image"],
         el_image=fast_forward["el_image"],
+        partition=None,
     )
 
 
@@ -2298,6 +2304,8 @@ def resolve_fast_forward(fast_forward, network_params):
     slots_per_epoch = 8 if network_params["preset"] == "minimal" else 32
     until_name = until_fork if until_fork != None else "epoch {0}".format(until_epoch)
     if state == FAST_FORWARD_ACTIVATING:
+        if fast_forward.get("partition") != None:
+            fail("fast_forward.partition needs until.state: finalized")
         return resolve_activating(
             fast_forward,
             network_params,
@@ -2365,6 +2373,46 @@ def resolve_fast_forward(fast_forward, network_params):
         else None,
         image=fast_forward["image"],
         el_image=fast_forward["el_image"],
+        partition=resolve_partition(
+            fast_forward, state, history, target_epoch, end_epoch, slots_per_epoch
+        ),
+    )
+
+
+# A split from a shared prefix: from split_epoch on, the "a" participants' validators (the finalizing majority) build
+# and attest only on one branch and the "b" participants' only on another, b_epochs long. B's nodes import B in
+# isolation, with their validator clients held back until a heal (see fast_forward.star).
+def resolve_partition(
+    fast_forward, state, history, target_epoch, end_epoch, slots_per_epoch
+):
+    partition = fast_forward.get("partition")
+    if partition == None:
+        return None
+    for key in partition:
+        if key not in ("split_epoch", "b_epochs"):
+            fail(
+                "fast_forward.partition: unknown key '{0}', expected split_epoch or b_epochs".format(
+                    key
+                )
+            )
+    split_epoch = partition.get("split_epoch", 6)
+    b_epochs = partition.get("b_epochs", 20)
+    if history != "full" or state != "finalized":
+        fail("fast_forward.partition needs history: full and until.state: finalized")
+    if type(split_epoch) != "int" or split_epoch < 4:
+        fail("fast_forward.partition.split_epoch must be an integer of at least 4")
+    if type(b_epochs) != "int" or b_epochs < 1:
+        fail("fast_forward.partition.b_epochs must be a positive integer")
+    if split_epoch + b_epochs > end_epoch or target_epoch < split_epoch + 2:
+        fail(
+            "fast_forward.partition: B runs to epoch {0}, so until.epoch must be at least {1}: B ends inside the generated history and A finalizes past the split".format(
+                split_epoch + b_epochs,
+                max(split_epoch + 2, split_epoch + b_epochs - 2),
+            )
+        )
+    return struct(
+        split_slot=split_epoch * slots_per_epoch,
+        b_last_slot=(split_epoch + b_epochs) * slots_per_epoch - 1,
     )
 
 
@@ -2440,7 +2488,57 @@ def resolve_activating(
         else None,
         image=fast_forward["image"],
         el_image=fast_forward["el_image"],
+        partition=None,
     )
+
+
+# Flags that keep a B execution client peerless for the whole run, so it can only follow its beacon node. The P2P
+# listener stays up (Kurtosis waits for the port); with no boot nodes and no discovery, nothing dials it.
+FF_B_EL_ISOLATION = {
+    constants.EL_TYPE.geth: ["--maxpeers=0", "--discovery.v5=false"],
+    constants.EL_TYPE.ethrex: ["--p2p.target-peers=0", "--p2p.discv5=false"],
+    constants.EL_TYPE.reth: ["--max-outbound-peers=0", "--max-inbound-peers=0"],
+    constants.EL_TYPE.besu: ["--max-peers=0", "--discovery-enabled=false"],
+    constants.EL_TYPE.erigon: ["--maxpeers=0", "--discovery.v5=false"],
+    constants.EL_TYPE.nethermind: [
+        "--Network.MaxActivePeers=0",
+        "--Init.DiscoveryEnabled=false",
+    ],
+}
+
+# B beacon nodes run without discovery or boot nodes until the heal adds a peer; finalized range sync must send
+# every payload to the EL, and reconstructing a deep reorg can take longer than the default Engine API timeout.
+FF_B_LIGHTHOUSE_FLAGS = [
+    "--disable-discovery",
+    "--disable-optimistic-finalized-sync",
+    "--execution-timeout-multiplier=10",
+]
+
+
+def apply_ff_branch_defaults(participant, index, fast_forward):
+    branch = participant["ff_branch"]
+    if branch not in ("a", "b"):
+        fail("ff_branch must be a or b, got '{0}'".format(branch))
+    if branch == "a":
+        return
+    if fast_forward.partition == None:
+        fail("ff_branch: b needs fast_forward.partition")
+    if index == 0:
+        fail("the first participant is everyone's boot node, so it must be on branch a")
+    if participant["cl_type"] != constants.CL_TYPE.lighthouse:
+        fail("ff_branch: b supports only Lighthouse beacon nodes for now")
+    if participant["el_type"] not in FF_B_EL_ISOLATION:
+        fail(
+            "ff_branch: b has no peerless flags for {0}".format(participant["el_type"])
+        )
+    participant["snooper_enabled"] = True
+    for key, flags in (
+        ("el_extra_params", FF_B_EL_ISOLATION[participant["el_type"]]),
+        ("cl_extra_params", FF_B_LIGHTHOUSE_FLAGS),
+    ):
+        for flag in flags:
+            if flag not in participant[key]:
+                participant[key] = participant[key] + [flag]
 
 
 # Fast-forward keeps keys out of beacon nodes until handover (separate VCs; Grandine loads them via keymanager), plus API-import flags.

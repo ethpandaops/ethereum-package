@@ -478,6 +478,14 @@ participants:
     # Defaults to false for clients that can run both in one process (Teku, Nimbus)
     use_separate_vc: true
 
+    # fast_forward.partition only: which generated branch this participant follows, "a" (the finalizing
+    # majority) or "b" (the stranded minority). A "b" participant must use Lighthouse, cannot be the first
+    # participant, and starts isolated: no CL discovery or boot nodes, a peerless EL, an engine snooper,
+    # --disable-optimistic-finalized-sync and --execution-timeout-multiplier=10 (a flag you set in
+    # cl_extra_params or el_extra_params wins), and its validator client waits for the heal.
+    # Defaults to a
+    ff_branch: a
+
   # VC (Validator Client) Specific flags
     # The type of validator client that should be used
     # Valid values are nimbus, lighthouse, lodestar, teku, prysm, vero and ethlambda
@@ -1761,6 +1769,16 @@ fast_forward:
   image: ghcr.io/ethpandaops/timeskip:latest
   # The execution client that builds the payloads during generation
   el_image: ghcr.io/paradigmxyz/reth:latest
+  # Deep-reorg testing (EIP-8252): from split_epoch on, the validators of ff_branch "a" participants build and
+  # finalize one branch and those of ff_branch "b" participants another, b_epochs long, that never finalizes.
+  # B's nodes import B in isolation; scripts/fast_forward_partition_heal.py then heals them onto A and checks
+  # that every B EL reorgs locally. Needs history: full, until.state: finalized with until.epoch of at least
+  # split_epoch + b_epochs - 2, and a timeskip image with --split-slot (ethpandaops/timeskip#7).
+  # See .github/tests/fast-forward-partition.yaml. Defaults to null (no split)
+  #   partition:
+  #     split_epoch: 6       # at least 4, defaults to 6
+  #     b_epochs: 20         # defaults to 20
+  partition: null
 
 # Configuration place for spamoor as transaction spammer
 spamoor_params:

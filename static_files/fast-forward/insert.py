@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Publish a timeskip chain into every beacon node, in slot order, until each one's head is the generated head.
 
-usage: insert.py --chain DIR --report FILE --seconds-per-slot N [--until-slot SLOT] [--timeout S] [--el-confirm name,...]
+usage: insert.py --chain DIR --report FILE --seconds-per-slot N [--until-slot SLOT | --no-gap-check] [--timeout S] [--el-confirm name,...]
                  name=http://beacon:port[@http://el:port] [...]
 
 With --until-slot, only blocks up to that slot are published and the last of them is the target head.
@@ -214,6 +214,7 @@ def main():
     ap.add_argument("--seconds-per-slot", type=int, required=True)
     ap.add_argument("--el-confirm", default="", help="comma-separated nodes whose envelopes are confirmed by their EL head")
     ap.add_argument("--until-slot", type=int, default=None)
+    ap.add_argument("--no-gap-check", action="store_true", help="publish a branch that ends before the wall clock (a partition's B)")
     ap.add_argument("nodes", nargs="+")
     args = ap.parse_args()
 
@@ -271,7 +272,7 @@ def main():
     report["gap_slots"] = int((report["finished"] - genesis) // args.seconds_per_slot) - head_slot
     with open(args.report, "w") as f:
         json.dump(report, f, indent=1)
-    if report["gap_slots"] >= MAX_GAP_SLOTS:
+    if report["gap_slots"] >= MAX_GAP_SLOTS and not args.no_gap_check:
         raise SystemExit(f"ff-insert: handover gap is {report['gap_slots']} slots, at or over {MAX_GAP_SLOTS}; validators would start too far behind the head")
     missing = [n.name for n in nodes if n.at_head is None]
     if missing:
