@@ -46,7 +46,8 @@ def wall_slot_command(network_params, final_genesis_timestamp):
 
 # Generate GENERATE_AHEAD_SLOTS past the wall slot (an activating handover reaches further ahead), never past max_slot.
 def generate_command(fast_forward, network_params, final_genesis_timestamp):
-    ahead = GENERATE_AHEAD_SLOTS
+    # A long history takes many slots to insert, and the drip needs generated blocks past the handover.
+    ahead = max_insert_gap(fast_forward)
     if fast_forward.handover_slot != None:
         ahead += fast_forward.handover_slot - fast_forward.genesis_slot
     command = "timeskip --ahead-slots={0}".format(ahead)
@@ -304,10 +305,11 @@ def insert_command(
     )
 
 
-# Publishing a long history takes many slots, and the drip publishes what the wall clock passed meanwhile before
-# the handover, so the allowed gap grows with the history (about 1 slot per 256 blocks at the measured import rate).
+# Publishing a long history takes many slots of wall clock (a 72k-slot history took about 45 minutes, 225 slots,
+# to generate and insert on three A nodes), and the drip publishes what the wall clock passed meanwhile before the
+# handover. Both the generated lead and the allowed insert gap grow with the history.
 def max_insert_gap(fast_forward):
-    return max(32, fast_forward.target_slot // 256 + 32)
+    return max(GENERATE_AHEAD_SLOTS, fast_forward.target_slot // 128 + 32)
 
 
 # history: checkpoint, before any beacon node starts. Generates the chain, feeds every EL its payloads
