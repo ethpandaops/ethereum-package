@@ -374,7 +374,7 @@ participants:
   # CL(Consensus Layer) Specific flags
     # The type of CL client that should be started
     # Valid values are nimbus, lighthouse, lodestar, teku, prysm, grandine, silver, and ethlambda
- 
+    # silver has no validator client of its own (defaults to a lighthouse VC), needs a `-minimal` cl_image on the minimal preset
     # and needs `kurtosis run --privileged` for io_uring
     cl_type: lighthouse
 
