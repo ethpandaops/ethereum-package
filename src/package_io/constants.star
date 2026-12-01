@@ -20,6 +20,8 @@ CL_TYPE = struct(
     grandine="grandine",
     consensoor="consensoor",
     caplin="caplin",
+    silver="silver",
+    ethlambda="ethlambda",
 )
 
 VC_TYPE = struct(
@@ -31,6 +33,7 @@ VC_TYPE = struct(
     vero="vero",
     grandine="grandine",
     consensoor="consensoor",
+    ethlambda="ethlambda",
 )
 
 REMOTE_SIGNER_TYPE = struct(web3signer="web3signer")
@@ -114,7 +117,7 @@ DEFAULT_ASSERTOOR_IMAGE = "ethpandaops/assertoor:master"
 DEFAULT_SNOOPER_IMAGE = "ethpandaops/rpc-snooper:latest"
 DEFAULT_BOOTNODOOR_IMAGE = "ethpandaops/bootnodoor:latest"
 DEFAULT_ETHEREUM_GENESIS_GENERATOR_IMAGE = (
-    "ethpandaops/ethereum-genesis-generator:6.2.7"
+    "ethpandaops/ethereum-genesis-generator:6.2.10"
 )
 DEFAULT_YQ_IMAGE = "linuxserver/yq"
 DEFAULT_FLASHBOTS_RELAY_IMAGE = "ethpandaops/mev-boost-relay:main"
@@ -183,6 +186,10 @@ NETWORK_ID = {
     "hoodi": "560048",
 }
 
+# Index of every ethpandaops devnet (name -> repository, path, branch),
+# published by github.com/ethpandaops/cartographoor
+CARTOGRAPHOOR_NETWORKS_URL = "https://ethpandaops-platform-production-cartographoor.ams3.cdn.digitaloceanspaces.com/networks.json"
+
 CHECKPOINT_SYNC_URL = {
     "mainnet": "https://beaconstate.info",
     "ephemery": "https://checkpoint-sync.ephemery.ethpandaops.io/",
@@ -221,6 +228,8 @@ VOLUME_SIZE = {
         "nimbus_eth1_volume_size": 1000000,  # 1TB
         "prysm_volume_size": 500000,  # 500GB
         "lighthouse_volume_size": 500000,  # 500GB
+        "silver_volume_size": 500000,  # 500GB
+        "ethlambda_volume_size": 500000,  # 500GB
         "teku_volume_size": 500000,  # 500GB
         "nimbus_volume_size": 500000,  # 500GB
         "lodestar_volume_size": 500000,  # 500GB
@@ -238,6 +247,8 @@ VOLUME_SIZE = {
         "nimbus_eth1_volume_size": 300000,  # 300GB
         "prysm_volume_size": 150000,  # 150GB
         "lighthouse_volume_size": 150000,  # 150GB
+        "silver_volume_size": 150000,  # 150GB
+        "ethlambda_volume_size": 150000,  # 150GB
         "teku_volume_size": 150000,  # 150GB
         "nimbus_volume_size": 150000,  # 150GB
         "lodestar_volume_size": 150000,  # 150GB
@@ -255,6 +266,8 @@ VOLUME_SIZE = {
         "nimbus_eth1_volume_size": 100000,  # 100GB
         "prysm_volume_size": 100000,  # 100GB
         "lighthouse_volume_size": 100000,  # 100GB
+        "silver_volume_size": 100000,  # 100GB
+        "ethlambda_volume_size": 100000,  # 100GB
         "teku_volume_size": 100000,  # 100GB
         "nimbus_volume_size": 100000,  # 100GB
         "lodestar_volume_size": 100000,  # 100GB
@@ -272,6 +285,8 @@ VOLUME_SIZE = {
         "nimbus_eth1_volume_size": 3000,  # 3GB
         "prysm_volume_size": 1000,  # 1GB
         "lighthouse_volume_size": 1000,  # 1GB
+        "silver_volume_size": 1000,  # 1GB
+        "ethlambda_volume_size": 1000,  # 1GB
         "teku_volume_size": 1000,  # 1GB
         "nimbus_volume_size": 1000,  # 1GB
         "lodestar_volume_size": 1000,  # 1GB
@@ -289,6 +304,8 @@ VOLUME_SIZE = {
         "nimbus_eth1_volume_size": 3000,  # 3GB
         "prysm_volume_size": 1000,  # 1GB
         "lighthouse_volume_size": 1000,  # 1GB
+        "silver_volume_size": 1000,  # 1GB
+        "ethlambda_volume_size": 1000,  # 1GB
         "teku_volume_size": 1000,  # 1GB
         "nimbus_volume_size": 1000,  # 1GB
         "lodestar_volume_size": 1000,  # 1GB
@@ -306,6 +323,8 @@ VOLUME_SIZE = {
         "nimbus_eth1_volume_size": 100000,  # 100GB
         "prysm_volume_size": 100000,  # 100GB
         "lighthouse_volume_size": 100000,  # 100GB
+        "silver_volume_size": 100000,  # 100GB
+        "ethlambda_volume_size": 100000,  # 100GB
         "teku_volume_size": 100000,  # 100GB
         "nimbus_volume_size": 100000,  # 100GB
         "lodestar_volume_size": 100000,  # 100GB
