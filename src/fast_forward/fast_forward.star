@@ -284,8 +284,9 @@ def insert_command(
     chain_dir=CHAIN_DIR,
     report_name="insert.json",
     until="",
+    max_gap=None,
 ):
-    return "python3 {0}/insert.py --chain {1} --report {2}/{8} --seconds-per-slot {3} {4} --timeout {5} --el-confirm={6} {7}".format(
+    return "python3 {0}/insert.py --chain {1} --report {2}/{8} --seconds-per-slot {3} {4}{9} --timeout {5} --el-confirm={6} {7}".format(
         SCRIPTS_DIR,
         chain_dir,
         report_dir,
@@ -299,7 +300,14 @@ def insert_command(
         el_confirm_nodes(all_cl_contexts),
         node_specs(all_el_contexts, all_cl_contexts),
         report_name,
+        "" if max_gap == None else " --max-gap-slots={0}".format(max_gap),
     )
+
+
+# Publishing a long history takes many slots, and the drip publishes what the wall clock passed meanwhile before
+# the handover, so the allowed gap grows with the history (about 1 slot per 256 blocks at the measured import rate).
+def max_insert_gap(fast_forward):
+    return max(32, fast_forward.target_slot // 256 + 32)
 
 
 # history: checkpoint, before any beacon node starts. Generates the chain, feeds every EL its payloads
@@ -511,6 +519,7 @@ def launch(
                     all_cl_contexts,
                     HANDOVER_DIR,
                     insert_timeout,
+                    max_gap=max_insert_gap(fast_forward),
                 ),
                 "echo insert_end=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
                 "rm -rf " + CHAIN_DIR + "/payloads",
@@ -657,6 +666,7 @@ def generate_partition(
                 a_cls,
                 HANDOVER_DIR,
                 insert_timeout,
+                max_gap=max_insert_gap(fast_forward),
             ),
             "echo insert_end=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
             "wait $gen_b || { cat " + HANDOVER_DIR + "/generate-b.log; exit 1; }",

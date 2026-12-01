@@ -214,6 +214,7 @@ def main():
     ap.add_argument("--seconds-per-slot", type=int, required=True)
     ap.add_argument("--el-confirm", default="", help="comma-separated nodes whose envelopes are confirmed by their EL head")
     ap.add_argument("--until-slot", type=int, default=None)
+    ap.add_argument("--max-gap-slots", type=int, default=MAX_GAP_SLOTS, help="largest wall-clock gap to the published head at the end")
     ap.add_argument("--no-gap-check", action="store_true", help="publish a branch that ends before the wall clock (a partition's B)")
     ap.add_argument("nodes", nargs="+")
     args = ap.parse_args()
@@ -272,8 +273,8 @@ def main():
     report["gap_slots"] = int((report["finished"] - genesis) // args.seconds_per_slot) - head_slot
     with open(args.report, "w") as f:
         json.dump(report, f, indent=1)
-    if report["gap_slots"] >= MAX_GAP_SLOTS and not args.no_gap_check:
-        raise SystemExit(f"ff-insert: handover gap is {report['gap_slots']} slots, at or over {MAX_GAP_SLOTS}; validators would start too far behind the head")
+    if report["gap_slots"] >= args.max_gap_slots and not args.no_gap_check:
+        raise SystemExit(f"ff-insert: handover gap is {report['gap_slots']} slots, at or over {args.max_gap_slots}; validators would start too far behind the head")
     missing = [n.name for n in nodes if n.at_head is None]
     if missing:
         raise SystemExit(f"ff-insert: {missing} did not reach head {target} within {args.timeout}s")
