@@ -6,6 +6,8 @@ HTTP_APPLICATION_PROTOCOL = "http"
 WS_APPLICATION_PROTOCOL = "ws"
 NOT_PROVIDED_APPLICATION_PROTOCOL = ""
 NOT_PROVIDED_WAIT = "not-provided-wait"
+NOT_PROVIDED_HOST_IP = ""
+PUBLIC_HOST_IP = "0.0.0.0"
 
 MAX_PORTS_PER_CL_NODE = 7
 MAX_PORTS_PER_EL_NODE = 7
@@ -61,20 +63,18 @@ def new_port_spec(
     transport_protocol,
     application_protocol=NOT_PROVIDED_APPLICATION_PROTOCOL,
     wait=NOT_PROVIDED_WAIT,
+    host_ip=NOT_PROVIDED_HOST_IP,
 ):
-    if wait == NOT_PROVIDED_WAIT:
-        return PortSpec(
-            number=number,
-            transport_protocol=transport_protocol,
-            application_protocol=application_protocol,
-        )
-
-    return PortSpec(
-        number=number,
-        transport_protocol=transport_protocol,
-        application_protocol=application_protocol,
-        wait=wait,
-    )
+    kwargs = {
+        "number": number,
+        "transport_protocol": transport_protocol,
+        "application_protocol": application_protocol,
+    }
+    if wait != NOT_PROVIDED_WAIT:
+        kwargs["wait"] = wait
+    if host_ip != NOT_PROVIDED_HOST_IP:
+        kwargs["host_ip"] = host_ip
+    return PortSpec(**kwargs)
 
 
 def zfill_custom(value, width):
@@ -220,9 +220,12 @@ def get_final_genesis_timestamp(plan, padding):
     return result.output
 
 
+# Returns the GitHub metadata locator for devnet names following the
+# <category>-devnet-N / <category>-{hsf,gsf,ssf}-N convention, None otherwise.
 def calculate_devnet_url(network, repo):
     sf_suffix_mapping = {"hsf": "-hsf-", "gsf": "-gsf-", "ssf": "-ssf-"}
     shadowfork = "sf-" in network
+    network_parts = None
 
     if shadowfork:
         for suffix, delimiter in sf_suffix_mapping.items():
@@ -232,6 +235,9 @@ def calculate_devnet_url(network, repo):
     else:
         network_parts = network.split("-devnet-", 1)
         network_type = "devnet"
+
+    if network_parts == None or len(network_parts) < 2:
+        return None
 
     devnet_name, devnet_number = network_parts[0], network_parts[1]
     devnet_category = devnet_name.split("-")[0]
@@ -325,8 +331,15 @@ def __get_port_range(port_start, max_ports_per_component, participant_index):
 def get_port_specs(port_assignments, wait=NOT_PROVIDED_WAIT):
     ports = {}
     for port_id, port in port_assignments.items():
-        if port_id in [
-            constants.TCP_DISCOVERY_PORT_ID,
+        if port_id == constants.TCP_DISCOVERY_PORT_ID:
+            ports.update(
+                {
+                    port_id: new_port_spec(
+                        port, TCP_PROTOCOL, wait=wait, host_ip=PUBLIC_HOST_IP
+                    )
+                }
+            )
+        elif port_id in [
             constants.RPC_PORT_ID,
             constants.ENGINE_RPC_PORT_ID,
             constants.ENGINE_WS_PORT_ID,
@@ -341,7 +354,13 @@ def get_port_specs(port_assignments, wait=NOT_PROVIDED_WAIT):
             constants.QUIC_DISCOVERY_PORT_ID,
             constants.TORRENT_PORT_ID,
         ]:
-            ports.update({port_id: new_port_spec(port, UDP_PROTOCOL, wait=wait)})
+            ports.update(
+                {
+                    port_id: new_port_spec(
+                        port, UDP_PROTOCOL, wait=wait, host_ip=PUBLIC_HOST_IP
+                    )
+                }
+            )
         elif port_id == constants.DEBUG_PORT_ID:
             ports.update(
                 {
@@ -369,6 +388,18 @@ def get_port_specs(port_assignments, wait=NOT_PROVIDED_WAIT):
         else:
             fail("Unknown port id: {}".format(port_id))
     return ports
+
+
+def is_port_publisher_enabled(port_publisher):
+    return (
+        port_publisher.el_enabled
+        or port_publisher.cl_enabled
+        or port_publisher.vc_enabled
+        or port_publisher.remote_signer_enabled
+        or port_publisher.additional_services_enabled
+        or port_publisher.mev_enabled
+        or port_publisher.other_enabled
+    )
 
 
 def get_additional_service_standard_public_port(

@@ -26,6 +26,8 @@ DEFAULT_CL_IMAGES = {
     "grandine": "sifrai/grandine:stable",
     "consensoor": "ethpandaops/consensoor:main",
     "caplin": "ethpandaops/caplin:main",
+    "silver": "ethpandaops/silver:main",
+    "ethlambda": "ghcr.io/lambdaclass/ethlambda:unstable",
 }
 
 DEFAULT_CL_IMAGES_MINIMAL = {
@@ -37,6 +39,7 @@ DEFAULT_CL_IMAGES_MINIMAL = {
     "grandine": "ethpandaops/grandine:develop-minimal",
     "consensoor": "ethpandaops/consensoor:main",
     "caplin": "ethpandaops/caplin:main",
+    "ethlambda": "ghcr.io/lambdaclass/ethlambda:unstable",
 }
 
 DEFAULT_VC_IMAGES = {
@@ -48,6 +51,7 @@ DEFAULT_VC_IMAGES = {
     "grandine": "sifrai/grandine:stable",
     "vero": "ghcr.io/serenita-org/vero:latest",
     "consensoor": "ethpandaops/consensoor:main",
+    "ethlambda": "ghcr.io/lambdaclass/ethlambda:unstable",
 }
 
 DEFAULT_VC_IMAGES_MINIMAL = {
@@ -59,6 +63,7 @@ DEFAULT_VC_IMAGES_MINIMAL = {
     "grandine": "ethpandaops/grandine:develop-minimal",
     "vero": "ghcr.io/serenita-org/vero:latest",
     "consensoor": "ethpandaops/consensoor:main",
+    "ethlambda": "ghcr.io/lambdaclass/ethlambda:unstable",
 }
 
 DEFAULT_REMOTE_SIGNER_IMAGES = {
@@ -98,123 +103,6 @@ ATTR_TO_BE_SKIPPED_AT_ROOT = (
     "trueblocks_params",
     "fast_forward",
 )
-
-
-def validate_slot_duration_heze(network_params):
-    slot_duration_ms_heze = network_params["slot_duration_ms_heze"]
-
-    if (
-        type(slot_duration_ms_heze) != "int"
-        or slot_duration_ms_heze <= 0
-        or slot_duration_ms_heze % 1000 != 0
-    ):
-        fail(
-            "slot_duration_ms_heze must be a positive multiple of 1000, got {0}".format(
-                slot_duration_ms_heze
-            )
-        )
-
-
-def schedule_heze_slot_duration_bpo(plan, network_params, user_network_params):
-    heze_epoch = network_params["heze_fork_epoch"]
-    old_ms = network_params["slot_duration_ms"]
-    new_ms = network_params["slot_duration_ms_heze"]
-    if (
-        heze_epoch == constants.FAR_FUTURE_EPOCH
-        or heze_epoch == 0
-        or new_ms == old_ms
-        or network_params["frames_enabled"]
-    ):
-        return
-
-    fields = ["epoch", "target_blobs", "max_blobs", "base_fee_update_fraction"]
-    bpos = []
-    for i in range(1, 6):
-        bpo = {
-            field: network_params["bpo_{0}_{1}".format(i, field)] for field in fields
-        }
-        if bpo["epoch"] == heze_epoch:
-            return
-        if bpo["epoch"] != constants.FAR_FUTURE_EPOCH:
-            bpos.append(bpo)
-
-    if len(bpos) == 5:
-        plan.print(
-            "WARNING: slot_duration_ms_heze ({0}) differs from slot_duration_ms ({1}) but all BPOs are in use, so no BPO is scheduled at heze_fork_epoch ({2}) to keep blob throughput per second".format(
-                new_ms, old_ms, heze_epoch
-            )
-        )
-        return
-
-    prev = {
-        "target_blobs": network_params["target_blobs_per_block_electra"],
-        "max_blobs": network_params["max_blobs_per_block_electra"],
-        "base_fee_update_fraction": network_params["base_fee_update_fraction_electra"],
-    }
-    index = 0
-    for bpo in bpos:
-        if bpo["epoch"] < heze_epoch:
-            prev = bpo
-            index += 1
-
-    slot = index + 1
-    user_fields = []
-    if slot > len(bpos):
-        user_fields = [
-            field
-            for field in fields[1:]
-            if "bpo_{0}_{1}".format(slot, field) in user_network_params
-        ]
-
-    if user_fields:
-        heze_bpo = {
-            field: network_params["bpo_{0}_{1}".format(slot, field)] for field in fields
-        }
-        heze_bpo["epoch"] = heze_epoch
-        message = "with the user-provided {0}".format(", ".join(user_fields))
-    else:
-        prev_target = prev["target_blobs"]
-        prev_max = prev["max_blobs"]
-        prev_fraction = prev["base_fee_update_fraction"]
-        if prev_fraction == 0:
-            prev_fraction = int(prev_max * 131072 / 0.23556607131276688 + 0.5)
-        target = (2 * prev_target * new_ms + old_ms) // (2 * old_ms)
-        if target < 1:
-            target = 1
-        heze_bpo = {
-            "epoch": heze_epoch,
-            "target_blobs": target,
-            "max_blobs": (2 * prev_max * target + prev_target) // (2 * prev_target),
-            "base_fee_update_fraction": (
-                2 * prev_fraction * target * old_ms + prev_target * new_ms
-            )
-            // (2 * prev_target * new_ms),
-        }
-        message = "for {0}ms -> {1}ms slots: target {2} -> {3}, max {4} -> {5}, base fee update fraction {6} -> {7}".format(
-            old_ms,
-            new_ms,
-            prev_target,
-            heze_bpo["target_blobs"],
-            prev_max,
-            heze_bpo["max_blobs"],
-            prev_fraction,
-            heze_bpo["base_fee_update_fraction"],
-        )
-
-    bpos.insert(index, heze_bpo)
-    for i, bpo in enumerate(bpos):
-        for field in fields:
-            network_params["bpo_{0}_{1}".format(i + 1, field)] = bpo[field]
-
-    plan.print(
-        "Scheduled BPO {0} at heze_fork_epoch {1} {2}".format(slot, heze_epoch, message)
-    )
-    if slot < len(bpos):
-        plan.print(
-            "Shifted BPOs scheduled after heze_fork_epoch to BPO {0}-{1}".format(
-                slot + 1, len(bpos)
-            )
-        )
 
 
 def input_parser(plan, input_args):
@@ -363,6 +251,36 @@ def input_parser(plan, input_args):
                         result["trueblocks_params"]["scrape"][k] = v
                 else:
                     result["trueblocks_params"][sub_attr] = sub_value
+
+    enabled_port_publisher_groups = [
+        group
+        for group, group_params in result["port_publisher"].items()
+        if type(group_params) == "dict" and group_params.get("enabled")
+    ]
+    exposed_ports = []
+    if (
+        len(
+            [
+                group
+                for group in enabled_port_publisher_groups
+                if group in ("el", "cl", "other")
+            ]
+        )
+        > 0
+    ):
+        exposed_ports.append("P2P ports (TCP/UDP/QUIC discovery and torrent)")
+    if (
+        len(enabled_port_publisher_groups) > 0
+        and "nginx" in result["additional_services"]
+    ):
+        exposed_ports.append("the nginx network-config port")
+    if len(exposed_ports) > 0:
+        plan.print(
+            "WARNING: port_publisher is enabled for {0}. Published on all host interfaces (0.0.0.0) at fixed port numbers, and reachable from the network, including the internet if this host has a public IP: {1}. All other ports are published on 127.0.0.1 only.".format(
+                ", ".join(enabled_port_publisher_groups),
+                " and ".join(exposed_ports),
+            )
+        )
 
     if result.get("snooper_enabled"):
         plan.print(
@@ -687,11 +605,6 @@ def input_parser(plan, input_args):
                 )
             )
 
-    validate_slot_duration_heze(result["network_params"])
-    schedule_heze_slot_duration_bpo(
-        plan, result["network_params"], input_args.get("network_params", {})
-    )
-
     if result["network_params"]["fulu_fork_epoch"] != constants.FAR_FUTURE_EPOCH:
         has_supernodes = False
         has_node_with_128_plus_validators = False
@@ -738,6 +651,15 @@ def input_parser(plan, input_args):
             "reth-openvm",
             "reth-sp1",
             "reth-zisk",
+            "zesu-zisk",
+            "nimbus-sp1",
+            "nimbus-zisk",
+            "nethermind-sp1",
+            "nethermind-zisk",
+            "zilkworm-sp1",
+            "zesu-openvm",
+            "zesu-sp1",
+            "reth-pico",
         ]
         effective_zkvms = []
         effective_ere_zkvms_by_proof_type = {}
@@ -936,9 +858,11 @@ def input_parser(plan, input_args):
                 blobber_image=participant["blobber_image"],
                 keymanager_enabled=participant["keymanager_enabled"],
                 vc_beacon_node_indices=participant["vc_beacon_node_indices"],
-                checkpoint_sync_enabled=participant["checkpoint_sync_enabled"]
-                if participant["checkpoint_sync_enabled"] != None
-                else result["checkpoint_sync_enabled"],
+                checkpoint_sync_enabled=(
+                    participant["checkpoint_sync_enabled"]
+                    if participant["checkpoint_sync_enabled"] != None
+                    else result["checkpoint_sync_enabled"]
+                ),
                 skip_start=participant["skip_start"],
             )
             for participant in result["participants"]
@@ -1071,7 +995,6 @@ def input_parser(plan, input_args):
             perfect_peerdas_enabled=result["network_params"]["perfect_peerdas_enabled"],
             gas_limit=result["network_params"]["gas_limit"],
             gas_limit_schedule=result["network_params"]["gas_limit_schedule"],
-            slot_duration_ms_heze=result["network_params"]["slot_duration_ms_heze"],
             withdrawal_type=result["network_params"]["withdrawal_type"],
             withdrawal_address=result["network_params"]["withdrawal_address"],
             validator_balance=result["network_params"]["validator_balance"],
@@ -1623,8 +1546,8 @@ def parse_network_params(plan, input_args):
             fail("`use_remote_signer` requires `use_separate_vc`")
 
         if vc_type == "":
-            # Caplin doesn't include a built-in VC, default to lighthouse
-            if cl_type == constants.CL_TYPE.caplin:
+            # Caplin and silver don't include a built-in VC, default to lighthouse
+            if cl_type in (constants.CL_TYPE.caplin, constants.CL_TYPE.silver):
                 vc_type = "lighthouse"
             else:
                 vc_type = cl_type
@@ -1693,17 +1616,22 @@ def parse_network_params(plan, input_args):
 
         blobber_enabled = participant["blobber_enabled"]
         if blobber_enabled:
-            # lighthouse, lodestar, prysm, and grandine support blobber
+            # lighthouse, lodestar, prysm, grandine, and ethlambda support blobber
             if participant["cl_type"] not in [
                 constants.CL_TYPE.lighthouse,
                 constants.CL_TYPE.lodestar,
                 constants.CL_TYPE.prysm,
                 constants.CL_TYPE.grandine,
+                constants.CL_TYPE.ethlambda,
             ]:
                 fail(
                     "blobber is not supported for {0} client".format(
                         participant["cl_type"]
                     )
+                )
+            if participant["vc_type"] == constants.VC_TYPE.ethlambda:
+                fail(
+                    "blobber is not supported for the ethlambda validator client: blobber answers block production in JSON and ethlambda's validator client only decodes SSZ blocks"
                 )
 
         validator_count = participant["validator_count"]
@@ -1973,7 +1901,6 @@ def default_network_params():
         "perfect_peerdas_enabled": False,
         "gas_limit": 0,
         "gas_limit_schedule": [],
-        "slot_duration_ms_heze": 12000,
         "bpo_1_epoch": 0,
         "bpo_1_max_blobs": 15,
         "bpo_1_target_blobs": 10,
@@ -1994,7 +1921,7 @@ def default_network_params():
         "bpo_5_max_blobs": 72,
         "bpo_5_target_blobs": 48,
         "bpo_5_base_fee_update_fraction": 0,
-        "withdrawal_type": "0x00",
+        "withdrawal_type": "0x02",
         "withdrawal_address": "0x8943545177806ED17B9F23F0a21ee5948eCaa776",
         "validator_balance": 32,
         "min_epochs_for_data_column_sidecars_requests": 4096,
@@ -2062,7 +1989,6 @@ def default_minimal_network_params():
         "perfect_peerdas_enabled": False,
         "gas_limit": 0,
         "gas_limit_schedule": [],
-        "slot_duration_ms_heze": 6000,
         "bpo_1_epoch": 0,
         "bpo_1_max_blobs": 15,
         "bpo_1_target_blobs": 10,
@@ -2083,7 +2009,7 @@ def default_minimal_network_params():
         "bpo_5_max_blobs": 72,
         "bpo_5_target_blobs": 48,
         "bpo_5_base_fee_update_fraction": 0,
-        "withdrawal_type": "0x00",
+        "withdrawal_type": "0x02",
         "withdrawal_address": "0x8943545177806ED17B9F23F0a21ee5948eCaa776",
         "validator_balance": 32,
         "min_epochs_for_data_column_sidecars_requests": 4096,
@@ -3025,6 +2951,10 @@ def apply_external_builder_flags(participant, mev_url, gas_limit):
         participant["cl_extra_params"].append("--builder-url={0}".format(mev_url))
     if participant["vc_type"] == "vero":
         participant["vc_extra_params"].append("--use-external-builder")
+    if participant["cl_type"] == "ethlambda":
+        participant["cl_extra_params"].append("--builder={0}".format(mev_url))
+    if participant["vc_type"] == "ethlambda":
+        participant["vc_extra_params"].append("--builder-proposals")
 
 
 # buildoor builds a payload from the CL's payload_attributes SSE stream, so the
@@ -3049,6 +2979,8 @@ def apply_buildoor_payload_attributes_flags(participant):
     elif participant["cl_type"] == "nimbus":
         # nimbus does not require flags to emit payload_attributes.
         pass
+    elif participant["cl_type"] == "ethlambda":
+        participant["cl_extra_params"].append("--always-prepare-payload")
 
 
 # Per-participant buildoor: each buildoor_params.instances entry spins up
