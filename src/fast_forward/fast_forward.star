@@ -627,11 +627,26 @@ def generate_partition(
         on_branch(all_cl_contexts, participants, "b"),
     )
     insert_timeout = max(300, fast_forward.target_slot)
+    # B first: with no finality, every block makes fork choice walk and persist the whole unpruned proto-array,
+    # so B's generation time grows with the square of its length and can far exceed A's. A then starts with a fresh
+    # wall clock, so its blocks still reach past the handover; B's insert runs alongside A's generation.
+    b_insert = insert_command(
+        network_params,
+        final_genesis_timestamp,
+        b_els,
+        b_cls,
+        HANDOVER_DIR,
+        insert_timeout,
+        chain_dir=CHAIN_B_DIR,
+        report_name="insert-b.json",
+        # B ends before the wall clock and its nodes have no validators yet, so there is no handover gap to check.
+        until="--no-gap-check",
+    )
     run = "\n".join(
         [
             "set -e",
             "mkdir -p {0} {1} {2}".format(HANDOVER_DIR, CHAIN_DIR, CHAIN_B_OUT_DIR),
-            "echo gen_start=$(date +%s.%N) > " + HANDOVER_DIR + "/timing.txt",
+            "echo gen_b_start=$(date +%s.%N) > " + HANDOVER_DIR + "/timing.txt",
             generator_command(
                 fast_forward,
                 network_params,
@@ -642,8 +657,18 @@ def generate_partition(
                 output_dir=CHAIN_B_DIR,
                 extra=split + " --proposers=" + b_ranges + " --expect-prefix-finality",
             )
-            + " > {0}/generate-b.log 2>&1 &".format(HANDOVER_DIR),
-            "gen_b=$!",
+            + " > {0}/generate-b.log 2>&1 || {{ tail -n 50 {0}/generate-b.log; exit 1; }}".format(
+                HANDOVER_DIR
+            ),
+            "tail -n 3 {0}/generate-b.log".format(HANDOVER_DIR),
+            "echo gen_b_end=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
+            "( "
+            + b_insert
+            + " > {0}/insert-b.log 2>&1; echo insert_b_end=$(date +%s.%N) >> {0}/timing.txt ) &".format(
+                HANDOVER_DIR
+            ),
+            "insert_b=$!",
+            "echo gen_start=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
             generator_command(
                 fast_forward,
                 network_params,
@@ -652,9 +677,9 @@ def generate_partition(
                 validator_count,
                 extra=split + " --proposers=" + a_ranges,
             )
-            + " || { kill $gen_b; exit 1; }",
+            + " || { kill $insert_b; exit 1; }",
             assert_target_command(fast_forward, CHAIN_DIR + "/summary.json")
-            + " || { kill $gen_b; exit 1; }",
+            + " || { kill $insert_b; exit 1; }",
             "echo gen_end=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
             "cp {0}/interchange.json {0}/summary.json {1}/".format(
                 CHAIN_DIR, HANDOVER_DIR
@@ -669,21 +694,9 @@ def generate_partition(
                 max_gap=max_insert_gap(fast_forward),
             ),
             "echo insert_end=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
-            "wait $gen_b || { cat " + HANDOVER_DIR + "/generate-b.log; exit 1; }",
-            "tail -n 3 {0}/generate-b.log".format(HANDOVER_DIR),
-            # B ends before the wall clock and its nodes have no validators yet, so there is no handover gap to check.
-            insert_command(
-                network_params,
-                final_genesis_timestamp,
-                b_els,
-                b_cls,
-                HANDOVER_DIR,
-                insert_timeout,
-                chain_dir=CHAIN_B_DIR,
-                report_name="insert-b.json",
-                until="--no-gap-check",
-            ),
-            "echo insert_b_end=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
+            "wait $insert_b || true",
+            "cat {0}/insert-b.log".format(HANDOVER_DIR),
+            "grep -q '^ff-insert: all' {0}/insert-b.log".format(HANDOVER_DIR),
             "cp {0}/manifest.json {0}/summary.json {0}/interchange.json {0}/attesters.json {1}/".format(
                 CHAIN_B_DIR, CHAIN_B_OUT_DIR
             ),
