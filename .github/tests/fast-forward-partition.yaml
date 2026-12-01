@@ -1,6 +1,7 @@
 # EIP-8252 R1: 75% of stake (branch a) finalizes while 25% (branch b) builds its own branch for 20 epochs in isolation.
 # geth:eip8252 is built from nerolation/go-ethereum eip8252-state-retention; timeskip:local from timeskip eip8252-partition.
 # Heal and gates: python3 scripts/fast_forward_partition_heal.py <enclave>
+# Not in the nightly matrix: it needs the locally built geth:eip8252 and timeskip:local images.
 participants:
   - el_type: geth
     el_image: ethpandaops/geth:master

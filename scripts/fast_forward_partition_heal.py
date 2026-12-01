@@ -232,13 +232,20 @@ def main():
 
     cls = sorted(s for s in enc.services if s.startswith("cl-"))
     vcs = sorted(s for s in enc.services if s.startswith("vc-"))
-    b_idx = {s.split("-")[2] for s in enc.services if s.startswith("snooper-engine-")}
-    b_cls = [s for s in cls if s.split("-")[1] in b_idx]
+    beacon = {s: enc.port(s, "http") for s in cls}
+    prior = json.load(open(f"{out}/report.json")) if args.resume else None
+    if prior:
+        b_cls = [n["cl"] for n in prior["nodes"]["b"]]
+    else:
+        # Branch B's beacon nodes are the ones whose head is a block of B's generated branch.
+        b_roots = {b["root"] for b in b_chain if b["slot"] >= S}
+        b_cls = [s for s in cls if (head(beacon[s]) or {}).get("root") in b_roots]
     a_cls = [s for s in cls if s not in b_cls]
+    if not b_cls or not a_cls:
+        sys.exit(f"need beacon nodes on both branches; A: {a_cls}, B: {b_cls}")
     a_node = args.a_node or a_cls[0]
     _, ai, acl, ael = a_node.split("-", 3)
     a_el_url = enc.port(f"el-{ai}-{ael}-{acl}", "rpc")
-    beacon = {s: enc.port(s, "http") for s in cls}
     b_nodes = []
     for s in b_cls:
         _, i, cl_type, el_type = s.split("-", 3)
@@ -256,8 +263,9 @@ def main():
         n["el_version"] = rpc(n["el_url"], "web3_clientVersion", [])
     report["nodes"] = {"a_node": a_node, "a": a_cls, "b": b_nodes}
 
-    if args.resume:
-        prior = json.load(open(f"{out}/report.json"))
+    if prior:
+        if "heal_at" not in prior:
+            sys.exit(f"{out}/report.json has no heal; rerun without --resume")
         for n, p in zip(b_nodes, prior["nodes"]["b"]):
             for k in (
                 "pre_heal_calls",
@@ -377,7 +385,11 @@ def main():
 
         fin_slot = min(
             (
-                prefix_roots[finality(beacon[n["cl"]])["finalized_root"]]["slot"]
+                # An unknown finalized root (pre3 already failed) checks the range from genesis.
+                prefix_roots.get(
+                    (finality(beacon[n["cl"]]) or {}).get("finalized_root"),
+                    {"slot": 0},
+                )["slot"]
                 for n in b_nodes
             ),
             default=0,
