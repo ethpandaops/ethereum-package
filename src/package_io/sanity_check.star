@@ -69,6 +69,7 @@ PARTICIPANT_CATEGORIES = {
         "ethereum_metrics_exporter_enabled",
         "xatu_sentry_enabled",
         "telemetry_events",
+        "telemetry_receiver",
         "prometheus_config",
         "blobber_enabled",
         "blobber_extra_params",
@@ -140,6 +141,7 @@ PARTICIPANT_MATRIX_PARAMS = {
             "checkpoint_sync_enabled",
             "cl_force_restart",
             "telemetry_events",
+            "telemetry_receiver",
         ],
         "vc": [
             "vc_type",
@@ -529,6 +531,7 @@ ADDITIONAL_SERVICES_PARAMS = [
     "zkboost",
     "trueblocks",
     "otel",
+    "weaver",
     "buildoor",
 ]
 

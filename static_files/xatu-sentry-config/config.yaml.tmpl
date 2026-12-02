@@ -56,6 +56,12 @@ validatorBlock:
 
 proposerDuty:
   enabled: true
+{{- if .OTLPEnabled }}
+
+otlp:
+  enabled: true
+  grpcAddr: ":{{ .OTLPGRPCPort }}"
+{{- end }}
 
 outputs:
 - name: xatu-server

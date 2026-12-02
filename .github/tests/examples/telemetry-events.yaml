@@ -4,10 +4,12 @@ participants:
     vc_image: ethpandaops/lighthouse:pq-devnet-1
     supernode: true
     telemetry_events: [pq]
+    telemetry_receiver: weaver
   - cl_type: prysm
     cl_image: ethpandaops/prysm-beacon-chain:pq-devnet-1
     vc_image: ethpandaops/prysm-validator:pq-devnet-1
     telemetry_events: [pq]
+    telemetry_receiver: weaver
 
 network_params:
   preset: mainnet
@@ -17,3 +19,6 @@ network_params:
   aggregate_due_bps_pq: 6000
   aggregator_delay_bps: 500
   genesis_delay: 120
+
+additional_services:
+  - weaver

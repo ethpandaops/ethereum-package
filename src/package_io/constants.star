@@ -129,7 +129,9 @@ DEFAULT_WEAVER_REGISTRY = "https://github.com/ethDreamer/pq-measurement-spec.git
 WEAVER_SERVICE_NAME = "weaver"
 WEAVER_OTLP_GRPC_PORT = 4317
 WEAVER_ADMIN_PORT = 4320
+XATU_SENTRY_OTLP_GRPC_PORT = 4317
 TELEMETRY_EVENT_FAMILIES = ["pq", "cl"]
+TELEMETRY_RECEIVER = struct(weaver="weaver", xatu_sentry="xatu_sentry")
 TELEMETRY_EVENTS_CL_TYPES = [CL_TYPE.lighthouse, CL_TYPE.prysm]
 TELEMETRY_EVENTS_VC_TYPES = [VC_TYPE.lighthouse]
 DEFAULT_ETHEREUM_GENESIS_GENERATOR_IMAGE = "ethpandaops/ethereum-genesis-generator:pq"

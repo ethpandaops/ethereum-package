@@ -525,12 +525,7 @@ def run(plan, args={}):
             global_node_selectors,
         )
 
-    if any(
-        [
-            participant.telemetry_events
-            for participant in args_with_right_defaults.participants
-        ]
-    ):
+    if "weaver" in args_with_right_defaults.additional_services:
         plan.print("Launching weaver live-check for telemetry events")
         weaver.launch_weaver(
             plan,
@@ -1436,6 +1431,8 @@ def run(plan, args={}):
                 args_with_right_defaults.docker_cache_params,
             )
             plan.print("Successfully launched trueblocks")
+        elif additional_service == "weaver":
+            plan.print("weaver was launched before the participants")
         elif additional_service == "otel":
             # Engine OTel reachability is enforced earlier via detect_engine_otel_endpoints();
             # if discovery succeeded, the per-client OTLP env vars are already wired.

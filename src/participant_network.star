@@ -436,6 +436,8 @@ def launch_participant_network(
                 pair_name,
                 node_selectors,
                 global_tolerations,
+                participant.telemetry_receiver
+                == constants.TELEMETRY_RECEIVER.xatu_sentry,
             )
             plan.print(
                 "Successfully added {0} xatu sentry participants".format(

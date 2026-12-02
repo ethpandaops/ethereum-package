@@ -886,6 +886,7 @@ def input_parser(plan, input_args):
                 ],
                 xatu_sentry_enabled=participant["xatu_sentry_enabled"],
                 telemetry_events=participant["telemetry_events"],
+                telemetry_receiver=participant["telemetry_receiver"],
                 prometheus_config=struct(
                     scrape_interval=participant["prometheus_config"]["scrape_interval"],
                     labels=participant["prometheus_config"]["labels"],
@@ -1704,8 +1705,13 @@ def parse_network_params(plan, input_args):
                 )
 
     for index, participant in enumerate(result["participants"]):
-        if participant["telemetry_events"]:
-            enable_telemetry_events(participant, index, len(result["participants"]))
+        if participant["telemetry_events"] or participant["telemetry_receiver"]:
+            enable_telemetry_events(
+                participant,
+                index,
+                len(result["participants"]),
+                input_args.get("additional_services", []),
+            )
 
     if result["network_params"]["network_id"].strip() == "":
         fail("network_id is empty or spaces it needs to be of non zero length")
@@ -2148,6 +2154,7 @@ def default_participant():
         "ethereum_metrics_exporter_enabled": None,
         "xatu_sentry_enabled": None,
         "telemetry_events": [],
+        "telemetry_receiver": "",
         "prometheus_config": {
             "scrape_interval": "15s",
             "labels": None,
@@ -2831,11 +2838,17 @@ def enrich_mev_extra_params(parsed_arguments_dict, mev_prefix, mev_port, mev_typ
     return parsed_arguments_dict
 
 
-def enable_telemetry_events(participant, index, num_participants):
+def enable_telemetry_events(participant, index, num_participants, additional_services):
     families = participant["telemetry_events"]
     if type(families) != "list":
         fail(
             "telemetry_events of participant {0} must be a list, such as [pq]".format(
+                index + 1
+            )
+        )
+    if len(families) == 0:
+        fail(
+            "telemetry_receiver is set on participant {0}, so set telemetry_events to a non-empty list, such as [pq]".format(
                 index + 1
             )
         )
@@ -2861,26 +2874,57 @@ def enable_telemetry_events(participant, index, num_participants):
             index_str, participant["cl_type"], participant["el_type"]
         )
 
+    receiver = participant["telemetry_receiver"]
+    if receiver == "":
+        fail(
+            "telemetry_events is set on participant {0}, so set telemetry_receiver to weaver, xatu_sentry or an OTLP/gRPC URL".format(
+                index + 1
+            )
+        )
+    elif receiver == constants.TELEMETRY_RECEIVER.weaver:
+        if constants.TELEMETRY_RECEIVER.weaver not in additional_services:
+            fail(
+                "telemetry_receiver of participant {0} is weaver, so add weaver to additional_services".format(
+                    index + 1
+                )
+            )
+        endpoint = "http://{0}:{1}".format(
+            constants.WEAVER_SERVICE_NAME, constants.WEAVER_OTLP_GRPC_PORT
+        )
+    elif receiver == constants.TELEMETRY_RECEIVER.xatu_sentry:
+        if not participant["xatu_sentry_enabled"]:
+            fail(
+                "telemetry_receiver of participant {0} is xatu_sentry, so set xatu_sentry_enabled on it".format(
+                    index + 1
+                )
+            )
+        endpoint = "http://xatu-sentry-{0}:{1}".format(
+            node_id, constants.XATU_SENTRY_OTLP_GRPC_PORT
+        )
+    elif receiver.startswith("http://") or receiver.startswith("https://"):
+        endpoint = receiver
+    else:
+        fail(
+            "telemetry_receiver of participant {0} must be weaver, xatu_sentry or an OTLP/gRPC URL such as http://collector:4317, got '{1}'".format(
+                index + 1, receiver
+            )
+        )
+
     flag = "--telemetry-events=" + ",".join(families)
     participant["cl_extra_params"].append(flag)
     participant["cl_extra_env_vars"] = with_telemetry_env_vars(
-        participant["cl_extra_env_vars"], node_id
+        participant["cl_extra_env_vars"], endpoint, node_id
     )
     if participant["vc_type"] in constants.TELEMETRY_EVENTS_VC_TYPES:
         participant["vc_extra_params"].append(flag)
         participant["vc_extra_env_vars"] = with_telemetry_env_vars(
-            participant["vc_extra_env_vars"], node_id
+            participant["vc_extra_env_vars"], endpoint, node_id
         )
 
 
-def with_telemetry_env_vars(env_vars, node_id):
+def with_telemetry_env_vars(env_vars, endpoint, node_id):
     merged = dict(env_vars)
-    merged.setdefault(
-        "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT",
-        "http://{0}:{1}".format(
-            constants.WEAVER_SERVICE_NAME, constants.WEAVER_OTLP_GRPC_PORT
-        ),
-    )
+    merged.setdefault("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", endpoint)
     merged.setdefault("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "grpc")
     node_attribute = "eth.node.id=" + node_id
     existing = merged.get("OTEL_RESOURCE_ATTRIBUTES", "")
