@@ -81,6 +81,13 @@ def zfill_custom(value, width):
     return ("0" * (width - len(str(value)))) + str(value)
 
 
+def get_pair_name(index, num_participants, cl_type, el_type):
+    index_str = zfill_custom(index + 1, len(str(num_participants)))
+    if el_type == constants.EL_TYPE.none:
+        return "{0}-{1}".format(index_str, cl_type)
+    return "{0}-{1}-{2}".format(index_str, cl_type, el_type)
+
+
 # Builds the service name for a per-participant buildoor instance, e.g.
 # buildoor-lighthouse-geth-1. When a participant runs more than one buildoor
 # (count > 1) a 1-based instance suffix is appended, e.g.

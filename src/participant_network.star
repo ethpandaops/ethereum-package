@@ -420,10 +420,9 @@ def launch_participant_network(
             xatu_sentry_context = None
 
         if participant.xatu_sentry_enabled:
-            if el_type == constants.EL_TYPE.none:
-                pair_name = "{0}-{1}".format(index_str, cl_type)
-            else:
-                pair_name = "{0}-{1}-{2}".format(index_str, cl_type, el_type)
+            pair_name = shared_utils.get_pair_name(
+                index, len(args_with_right_defaults.participants), cl_type, el_type
+            )
 
             xatu_sentry_service_name = "xatu-sentry-{0}".format(pair_name)
 

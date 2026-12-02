@@ -327,6 +327,15 @@ def input_parser(plan, input_args):
             )
         )
 
+    for index, participant in enumerate(result["participants"]):
+        if participant["telemetry_events"] or participant["telemetry_receiver"]:
+            enable_telemetry_events(
+                participant,
+                index,
+                len(result["participants"]),
+                result["additional_services"],
+            )
+
     # Per-participant buildoor builders. buildoor is an additional_service: it is
     # only spun up when "buildoor" is in additional_services. Its targeting is
     # configured (independently of the participants) via buildoor_params.instances
@@ -1704,15 +1713,6 @@ def parse_network_params(plan, input_args):
                     "--network.allowPublishToZeroPeers"
                 )
 
-    for index, participant in enumerate(result["participants"]):
-        if participant["telemetry_events"] or participant["telemetry_receiver"]:
-            enable_telemetry_events(
-                participant,
-                index,
-                len(result["participants"]),
-                input_args.get("additional_services", []),
-            )
-
     if result["network_params"]["network_id"].strip() == "":
         fail("network_id is empty or spaces it needs to be of non zero length")
 
@@ -2866,13 +2866,9 @@ def enable_telemetry_events(participant, index, num_participants, additional_ser
             )
         )
 
-    index_str = shared_utils.zfill_custom(index + 1, len(str(num_participants)))
-    if participant["el_type"] == constants.EL_TYPE.none:
-        node_id = "{0}-{1}".format(index_str, participant["cl_type"])
-    else:
-        node_id = "{0}-{1}-{2}".format(
-            index_str, participant["cl_type"], participant["el_type"]
-        )
+    node_id = shared_utils.get_pair_name(
+        index, num_participants, participant["cl_type"], participant["el_type"]
+    )
 
     receiver = participant["telemetry_receiver"]
     if receiver == "":
