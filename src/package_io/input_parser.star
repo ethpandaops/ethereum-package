@@ -2909,18 +2909,26 @@ def enable_telemetry_events(participant, index, num_participants, additional_ser
     flag = "--telemetry-events=" + ",".join(families)
     participant["cl_extra_params"].append(flag)
     participant["cl_extra_env_vars"] = with_telemetry_env_vars(
-        participant["cl_extra_env_vars"], endpoint, node_id
+        participant["cl_extra_env_vars"], endpoint, node_id, "cl-" + node_id
     )
     if participant["vc_type"] in constants.TELEMETRY_EVENTS_VC_TYPES:
+        vc_service_name = "vc-" + shared_utils.get_vc_full_name(
+            index,
+            num_participants,
+            participant["el_type"],
+            participant["cl_type"],
+            participant["vc_type"],
+        )
         participant["vc_extra_params"].append(flag)
         participant["vc_extra_env_vars"] = with_telemetry_env_vars(
-            participant["vc_extra_env_vars"], endpoint, node_id
+            participant["vc_extra_env_vars"], endpoint, node_id, vc_service_name
         )
 
 
-def with_telemetry_env_vars(env_vars, endpoint, node_id):
+def with_telemetry_env_vars(env_vars, endpoint, node_id, service_name):
     merged = dict(env_vars)
     merged.setdefault("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", endpoint)
+    merged.setdefault("OTEL_SERVICE_NAME", service_name)
     merged.setdefault("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "grpc")
     node_attribute = "eth.node.id=" + node_id
     existing = merged.get("OTEL_RESOURCE_ATTRIBUTES", "")

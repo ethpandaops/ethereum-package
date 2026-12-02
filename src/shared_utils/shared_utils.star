@@ -88,6 +88,17 @@ def get_pair_name(index, num_participants, cl_type, el_type):
     return "{0}-{1}-{2}".format(index_str, cl_type, el_type)
 
 
+def get_vc_full_name(index, num_participants, el_type, cl_type, vc_type):
+    index_str = zfill_custom(index + 1, len(str(num_participants)))
+    parts = [index_str]
+    if el_type != constants.EL_TYPE.none:
+        parts.append(el_type)
+    parts.append(cl_type)
+    if cl_type != vc_type:
+        parts.append(vc_type)
+    return "-".join(parts)
+
+
 # Builds the service name for a per-participant buildoor instance, e.g.
 # buildoor-lighthouse-geth-1. When a participant runs more than one buildoor
 # (count > 1) a 1-based instance suffix is appended, e.g.
