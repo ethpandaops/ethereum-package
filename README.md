@@ -263,7 +263,7 @@ Common issues:
 
 Clients that implement the [`eth.telemetry` spec](https://github.com/ethDreamer/pq-measurement-spec) export events as OTLP logs when started with `--telemetry-events`. Each participant declares which families it exports (`telemetry_events`) and where they go (`telemetry_receiver`: `weaver`, `xatu_sentry` or an OTLP/gRPC URL); see the participant configuration below.
 
-[`.github/tests/examples/telemetry-events.yaml`](.github/tests/examples/telemetry-events.yaml) sends Lighthouse and Prysm events to the `weaver` additional service, which checks every record against the spec's Weaver registry. The pq-devnet-1 images need a pq-fork genesis, which is on the `pq` branch.
+[`.github/tests/examples/telemetry-events.yaml`](.github/tests/examples/telemetry-events.yaml) sends Lighthouse and Prysm events to the `weaver` additional service, which checks every record against the spec's Weaver registry.
 
 ```bash
 kurtosis run --enclave telemetry . --args-file .github/tests/examples/telemetry-events.yaml
