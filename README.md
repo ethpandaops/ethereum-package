@@ -261,57 +261,22 @@ Common issues:
 
 ### Telemetry events example
 
-Clients that implement the [`eth.telemetry` event spec](https://github.com/ethDreamer/pq-measurement-spec) export measurement events as OpenTelemetry (OTLP) log records when started with `--telemetry-events=<families>`. Each participant declares which families it exports and where they go, and the receivers are declared separately:
+Clients that implement the [`eth.telemetry` spec](https://github.com/ethDreamer/pq-measurement-spec) export events as OTLP logs when started with `--telemetry-events`. Each participant declares which families it exports (`telemetry_events`) and where they go (`telemetry_receiver`: `weaver`, `xatu_sentry` or an OTLP/gRPC URL); see the participant configuration below.
 
-```yaml
-participants:
-  - cl_type: lighthouse
-    cl_image: ethpandaops/lighthouse:pq-devnet-1
-    vc_image: ethpandaops/lighthouse:pq-devnet-1
-    telemetry_events: [pq]
-    telemetry_receiver: weaver
-  - cl_type: prysm
-    cl_image: ethpandaops/prysm-beacon-chain:pq-devnet-1
-    vc_image: ethpandaops/prysm-validator:pq-devnet-1
-    xatu_sentry_enabled: true
-    telemetry_events: [pq]
-    telemetry_receiver: xatu_sentry
-xatu_sentry_params:
-  xatu_sentry_image: ethpandaops/xatu:pq-devnet-1
-additional_services:
-  - weaver
-```
-
-`telemetry_receiver` is `weaver` (the `weaver` additional service below, which checks every record against the spec's [Weaver](https://github.com/open-telemetry/weaver) registry), `xatu_sentry` (the participant's own xatu sentry, which forwards the events to its Xatu server), or any OTLP/gRPC URL. Use [`.github/tests/examples/telemetry-events.yaml`](.github/tests/examples/telemetry-events.yaml) to check two clients with Weaver:
+[`.github/tests/examples/telemetry-events.yaml`](.github/tests/examples/telemetry-events.yaml) sends Lighthouse and Prysm events to the `weaver` additional service, which checks every record against the spec's Weaver registry. The pq-devnet-1 images need a pq-fork genesis, which is on the `pq` branch.
 
 ```bash
 kurtosis run --enclave telemetry . --args-file .github/tests/examples/telemetry-events.yaml
-```
 
-The clients that implement the spec today are the `pq-devnet-1` Lighthouse and Prysm images. They only start on a network launched at the pq fork, so the example sets `pq_fork_epoch: 0` and needs a version of the package that supports that parameter, such as the `pq` branch. For a client that runs on a regular network, set `telemetry_events` on its participant in any config.
-
-Only the participants that set `telemetry_events` change. Their beacon node, and their validator client when it supports the flag, get `--telemetry-events` and the `OTEL_EXPORTER_OTLP_LOGS_*` and `eth.node.id` settings described in the participant configuration below. A participant on a client that does not support the flag (anything except lighthouse and prysm beacon nodes), a missing or unknown `telemetry_receiver`, or a receiver that is not enabled fails before any service starts.
-
-The `weaver` additional service runs `weaver registry live-check` against the registry in `weaver_params.registry`. It starts before the participants so it sees their first events, receives OTLP/gRPC on port 4317 and writes one JSON line per received resource, instrumentation scope and log record, each with its findings, to its logs:
-
-```bash
 kurtosis service logs -a telemetry weaver | grep -o '{.*' > weaver.jsonl
-
 grep '^{"log"' weaver.jsonl | jq -r '.log.event_name' | sort | uniq -c
+jq -r '.. | objects | select(.level? == "violation") | "\(.signal_name): \(.message)"' weaver.jsonl | sort | uniq -c
 
-jq -r '.. | objects | select(.level? == "violation") | "\(.signal_name): \(.message)"' weaver.jsonl \
-  | sort | uniq -c
-```
-
-To get Weaver's summary (records per event, findings per level, registry coverage), stop the current session through the admin port. Weaver writes the summary as the last JSON line of its logs, then the service starts a new session:
-
-```bash
 curl -X POST "$(kurtosis port print telemetry weaver admin)/stop"
-kurtosis service logs -a telemetry weaver | grep -o '{"total_entities.*' | tail -1 \
-  | jq '{seen_registry_events, seen_non_registry_events, advice_level_counts, registry_coverage}'
+kurtosis service logs -a telemetry weaver | grep -o '{"total_entities.*' | tail -1 | jq .
 ```
 
-All conventions in the registry are marked `development`, so every record carries `not_stable` improvement advisories; these are expected. Weaver checks event and attribute names, scalar types and required attributes. Nested values are typed `any` in the registry, so validate them with the spec's JSON Schemas as described in its [REGISTRY.md](https://github.com/ethDreamer/pq-measurement-spec/blob/main/REGISTRY.md).
+`/stop` logs a summary for the session so far and starts a new one. `not_stable` advisories are expected: every attribute in the registry is `development`.
 
 ## Configuration
 
@@ -708,27 +673,20 @@ participants:
     # Defaults null and then set to global xatu_sentry_enabled (false)
     xatu_sentry_enabled: null
 
-    # Telemetry event families (eth.telemetry, https://github.com/ethDreamer/pq-measurement-spec)
-    # this participant's beacon node and validator client export as OTLP logs, for example [pq]
-    # or [pq, cl]. When set, the beacon node gets --telemetry-events=<families> and the
-    # OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=<telemetry_receiver endpoint>, OTEL_EXPORTER_OTLP_LOGS_PROTOCOL=grpc
-    # and OTEL_RESOURCE_ATTRIBUTES=eth.node.id=<index>-<cl_type>-<el_type> env vars. The validator
-    # client gets the same flag and env vars when its client supports the flag, so a beacon node and
-    # its validator client share one eth.node.id. Values you set yourself in cl_extra_env_vars or
-    # vc_extra_env_vars take precedence, and OTEL_RESOURCE_ATTRIBUTES is appended to.
-    # Supported beacon nodes: lighthouse, prysm. Supported validator clients: lighthouse.
-    # Setting it on another cl_type fails before the network starts. The client image must
-    # implement the flag, for example the pq-devnet-1 images.
+    # eth.telemetry event families to export as OTLP logs, e.g. [pq] or [pq, cl]
+    # Adds --telemetry-events to the beacon node, and to the validator client if it supports it,
+    # plus OTEL_EXPORTER_OTLP_LOGS_ENDPOINT, OTEL_EXPORTER_OTLP_LOGS_PROTOCOL=grpc and
+    # OTEL_RESOURCE_ATTRIBUTES=eth.node.id=<index>-<cl_type>-<el_type>; your own env vars win
+    # Supported: lighthouse and prysm beacon nodes, lighthouse validator client
     # Defaults to [] (off)
     telemetry_events: []
 
-    # Where this participant sends its telemetry events. Required when telemetry_events is set:
-    # - weaver: the weaver live-check service, which needs weaver in additional_services
-    # - xatu_sentry: this participant's own xatu sentry, which needs xatu_sentry_enabled and a
-    #   xatu_sentry_image with an OTLP receiver (for example ethpandaops/xatu:pq-devnet-1).
-    #   The sentry gets an otlp block in its config and an otlp-grpc port (4317)
-    # - an OTLP/gRPC URL, such as http://otel-collector:4317
-    # Defaults to "" (none)
+    # Where telemetry_events go; required when they are set
+    # weaver: the weaver additional service (add weaver to additional_services)
+    # xatu_sentry: this participant's xatu sentry (needs xatu_sentry_enabled and an image with
+    #   an OTLP receiver, e.g. ethpandaops/xatu:pq-devnet-1)
+    # or an OTLP/gRPC URL, e.g. http://otel-collector:4317
+    # Defaults to ""
     telemetry_receiver: ""
 
     # Prometheus additional configuration for a given participant prometheus target.
@@ -1516,15 +1474,10 @@ zkboost_params:
   env:
     RUST_LOG: "info,zkboost=debug"
 
-# Configuration place for the weaver live-check service that receives telemetry events
-# Launched before the participants when weaver is in additional_services
+# Weaver live-check, the telemetry_receiver for `weaver` in additional_services
 weaver_params:
-  # Weaver docker image to use
-  # Defaults to the pinned release used by the spec's registry
   image: otel/weaver:v0.28.0
-  # Semantic convention registry to check events against: a local path in the image, a git URL
-  # with an optional @<ref> and [<sub-folder>], or an archive URL
-  # Defaults to the spec's registry pinned to a commit
+  # Registry to check against: git URL with optional @<ref> and [<sub-folder>], or archive URL
   registry: "https://github.com/ethDreamer/pq-measurement-spec.git@90c99625547d6d0d411662acff952350d48068a4[registry]"
 
 # Configuration place for tempo tracing backend
