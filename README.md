@@ -267,16 +267,45 @@ Clients that implement the [`eth.telemetry` spec](https://github.com/ethDreamer/
 
 ```bash
 kurtosis run --enclave telemetry . --args-file .github/tests/examples/telemetry-events.yaml
-
-kurtosis service logs -a telemetry weaver | grep -o '{.*' > weaver.jsonl
-grep '^{"log"' weaver.jsonl | jq -r '.log.event_name' | sort | uniq -c
-jq -r '.. | objects | select(.level? == "violation") | "\(.signal_name): \(.message)"' weaver.jsonl | sort | uniq -c
-
-curl -X POST "$(kurtosis port print telemetry weaver admin)/stop"
-kurtosis service logs -a telemetry weaver | grep -o '{"total_entities.*' | tail -1 | jq .
 ```
 
-`/stop` logs a summary for the session so far and starts a new one. `not_stable` advisories are expected: every attribute in the registry is `development`.
+Records, violations and events per emitting process:
+
+```bash
+kurtosis service logs -a telemetry weaver | grep -o '{.*' | jq -rs '
+  def violations: [.. | objects | select(.level? == "violation")] | length;
+  reduce .[] as $l ({};
+    if $l.resource then
+      .cur = ($l.resource.attributes | map({(.name): .value}) | add
+        | [.["eth.node.id"] // "-", .["service.name"] // "-"] | join(" "))
+      | .[.cur].violations += ($l | violations)
+    elif $l.log then
+      .[.cur].records += 1
+      | .[.cur].violations += ($l | violations)
+      | .[.cur].events[$l.log.event_name] += 1
+    else . end)
+  | del(.cur)
+  | ["NODE", "SERVICE", "RECORDS", "VIOLATIONS", "EVENTS"],
+    (to_entries[] | [(.key | split(" ")), .value.records // 0, .value.violations // 0,
+      (.value.events // {} | keys | map(ltrimstr("pq.")) | join(","))])
+  | flatten | @tsv' | column -t -s $'\t'
+```
+
+```text
+NODE               SERVICE        RECORDS  VIOLATIONS  EVENTS
+1-lighthouse-geth  lighthouse-bn  739      0           aggregate_processed,aggregate_published,aggregate_received,aggregate_traffic,context,duty_completed,duty_scheduled,operation_admitted,operation_completed
+2-prysm-geth       prysm-bn       779      0           aggregate_processed,aggregate_published,aggregate_received,aggregate_traffic,context,duty_completed,duty_scheduled,operation_admitted,operation_completed
+1-lighthouse-geth  lighthouse-vc  243      0           context,duty_completed,duty_scheduled
+```
+
+Every violation with its event:
+
+```bash
+kurtosis service logs -a telemetry weaver | grep -o '{.*' \
+  | jq -r '.. | objects | select(.level? == "violation") | "\(.signal_name): \(.message)"' | sort | uniq -c
+```
+
+`curl -X POST "$(kurtosis port print telemetry weaver admin)/stop"` logs Weaver's own summary (`{"total_entities": ...}`) for the session so far and starts a new one. `not_stable` advisories are expected: every attribute in the registry is `development`.
 
 ## Configuration
 
