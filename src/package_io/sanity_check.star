@@ -68,6 +68,7 @@ PARTICIPANT_CATEGORIES = {
         "snooper_enabled",
         "ethereum_metrics_exporter_enabled",
         "xatu_sentry_enabled",
+        "telemetry_events",
         "prometheus_config",
         "blobber_enabled",
         "blobber_extra_params",
@@ -138,6 +139,7 @@ PARTICIPANT_MATRIX_PARAMS = {
             "vc_beacon_node_indices",
             "checkpoint_sync_enabled",
             "cl_force_restart",
+            "telemetry_events",
         ],
         "vc": [
             "vc_type",
@@ -398,6 +400,10 @@ SUBCATEGORY_PARAMS = {
         "xatu_server_tls",
         "xatu_server_headers",
         "beacon_subscriptions",
+    ],
+    "weaver_params": [
+        "image",
+        "registry",
     ],
     "snooper_params": [
         "enabled",

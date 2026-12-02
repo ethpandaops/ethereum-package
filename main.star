@@ -27,6 +27,7 @@ blockscout = import_module("./src/blockscout/blockscout_launcher.star")
 prometheus = import_module("./src/prometheus/prometheus_launcher.star")
 grafana = import_module("./src/grafana/grafana_launcher.star")
 tempo = import_module("./src/tempo/tempo_launcher.star")
+weaver = import_module("./src/weaver/weaver_launcher.star")
 commit_boost_mev_boost = import_module(
     "./src/mev/commit-boost/mev_boost/mev_boost_launcher.star"
 )
@@ -522,6 +523,20 @@ def run(plan, args={}):
             args_with_right_defaults.mev_params,
             enumerate(args_with_right_defaults.participants),
             global_node_selectors,
+        )
+
+    if any(
+        [
+            participant.telemetry_events
+            for participant in args_with_right_defaults.participants
+        ]
+    ):
+        plan.print("Launching weaver live-check for telemetry events")
+        weaver.launch_weaver(
+            plan,
+            args_with_right_defaults.weaver_params,
+            global_node_selectors,
+            global_tolerations,
         )
 
     plan.print(
