@@ -274,7 +274,6 @@ def launch_participant_network(
             all_el_contexts,
             args_with_right_defaults.participants,
             total_number_of_validator_keys,
-            final_genesis_timestamp,
         )
 
     # Launch all consensus layer clients
@@ -669,7 +668,6 @@ def launch_participant_network(
             all_cl_contexts,
             args_with_right_defaults.participants,
             total_number_of_validator_keys,
-            final_genesis_timestamp,
         )
 
     # add vc's in parallel to speed package execution

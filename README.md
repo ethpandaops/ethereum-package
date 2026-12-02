@@ -1765,7 +1765,8 @@ fast_forward:
   # full: nodes import every generated block
   # Defaults to checkpoint
   history: checkpoint
-  # The timeskip image
+  # The timeskip image: one `timeskip serve` worker per generated run, plus its feed-engine, replay-beacon and
+  # interchange tools (ethpandaops/timeskip#9 or later)
   image: ghcr.io/ethpandaops/timeskip:latest
   # The execution client that builds the payloads during generation
   el_image: ghcr.io/paradigmxyz/reth:latest

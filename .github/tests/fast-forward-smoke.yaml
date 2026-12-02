@@ -1,0 +1,15 @@
+# Short fast_forward run for PR CI: a timeskip worker generates 4 finalized epochs, feed-engine brings the EL to the
+# anchor, the beacon node checkpoint-syncs from the worker, replay-beacon publishes the tail and hands over to the
+# validator client. Needs a timeskip image with `timeskip serve` (ethpandaops/timeskip#9).
+participants:
+  - el_type: geth
+    cl_type: lighthouse
+    supernode: true
+network_params:
+  gloas_fork_epoch: 0
+fast_forward:
+  enabled: true
+  until:
+    epoch: 4
+    state: finalized
+wait_for_finalization: true

@@ -5,20 +5,17 @@ vc_shared = import_module("../vc/vc_shared.star")
 RETH_SERVICE_NAME = "ff-reth"
 RETH_B_SERVICE_NAME = "ff-reth-b"
 DRIP_SERVICE_NAME = "ff-drip"
-CHECKPOINT_SERVICE_NAME = "ff-checkpoint"
 ENGINE_PORT = 8551
-CHECKPOINT_PORT = 5052
 HANDOVER_ARTIFACT = "ff-handover"
 CHAIN_ARTIFACT = "ff-chain"
 # Branch B's manifest, summary, interchange and attesters, for the drip's watermark merge and the heal gates.
 CHAIN_B_ARTIFACT = "ff-chain-b"
-TAIL_ARTIFACT = "ff-chain-tail"
 INSERT_REPORT_ARTIFACT = "ff-insert-report"
 WATERMARK_ARTIFACT = "ff-watermark"
 NIMBUS_HANDOVER_ARTIFACT = "ff-handover-nimbus"
 DEFAULT_NIMBUS_IMAGE = "ethpandaops/nimbus-eth2:unstable"
 
-# fast_forward.worker: one `timeskip serve` worker per builder EL; its API on WORKER_API_PORT, its checkpoint beacon
+# One `timeskip serve` worker per builder EL; its API on WORKER_API_PORT, its checkpoint beacon
 # API at the root of WORKER_BEACON_PORT.
 WORKER_SERVICE_NAME = "ff-worker"
 WORKER_B_SERVICE_NAME = "ff-worker-b"
@@ -28,15 +25,10 @@ WORKER_CONFIG_DIR = "/config"
 WORKER_DATA_DIR = "/data"
 WORKER_EXPORT_DIR = "/data/export"
 
-CHAIN_DIR = "/ff/chain"
-CHAIN_B_DIR = "/ff/chain-b"
-CHAIN_B_OUT_DIR = "/ff/chain-b-out"
 HANDOVER_DIR = "/ff/handover"
-TAIL_DIR = "/ff/tail"
 REPORT_DIR = "/ff/report"
 WATERMARK_DIR = "/ff/watermark"
 SCRIPTS_DIR = "/ff-scripts"
-GO_FILE = "/tmp/ff-handover-go"
 # A "b" participant's validator client waits for this file, which the heal step creates.
 HEAL_FILE = "/tmp/ff-heal"
 
@@ -46,52 +38,6 @@ GENERATE_AHEAD_SLOTS = 32
 HANDOVER_LEAD_SLOTS = 4
 # Validator clients start this long before the handover slot, after the previous slot's attestations are due.
 VC_LEAD_SECONDS = 6
-
-
-def wall_slot_command(network_params, final_genesis_timestamp):
-    return "$(( ($(date +%s) - {0}) / {1} ))".format(
-        final_genesis_timestamp, network_params.seconds_per_slot
-    )
-
-
-# Generate GENERATE_AHEAD_SLOTS past the wall slot (an activating handover reaches further ahead), never past max_slot.
-def generate_command(fast_forward, network_params, final_genesis_timestamp):
-    # A long history takes many slots to insert, and the drip needs generated blocks past the handover.
-    ahead = max_insert_gap(fast_forward)
-    if fast_forward.handover_slot != None:
-        ahead += fast_forward.handover_slot - fast_forward.genesis_slot
-    command = "timeskip --ahead-slots={0}".format(ahead)
-    if fast_forward.max_slot == None:
-        return command
-    return (
-        "wall={0}; ".format(wall_slot_command(network_params, final_genesis_timestamp))
-        + 'if [ "$wall" -gt {0} ]; then echo "fast_forward: launch overran, wall slot $wall is already past slot {0}, the last one to generate" >&2; exit 1; fi; '.format(
-            fast_forward.max_slot
-        )
-        + command
-        + " --max-slot={0}".format(fast_forward.max_slot)
-    )
-
-
-# Fails unless the generator's summary shows the target state requested by fast_forward.until.
-def assert_target_command(fast_forward, summary_path):
-    checks = {
-        "activating": "s['head_slot'] >= {0}".format(fast_forward.target_slot),
-        "activated": "s['head_slot'] >= {0}".format(fast_forward.target_slot),
-        "justified": "int(s['finality_checkpoints']['current_justified']['epoch']) >= {0}".format(
-            fast_forward.target_epoch
-        ),
-        "finalized": "int(s['finality_checkpoints']['finalized']['epoch']) >= {0}".format(
-            fast_forward.target_epoch
-        ),
-    }
-    script = "import json,sys; s=json.load(open('{0}')); ok={1}; print('timeskip target {2} {3}:', 'met' if ok else 'NOT met', 'head', s['head_slot'], s['finality_checkpoints']); sys.exit(0 if ok else 1)".format(
-        summary_path,
-        checks[fast_forward.state],
-        fast_forward.state,
-        fast_forward.target_epoch,
-    )
-    return 'python3 -c "{0}"'.format(script)
 
 
 def new_handover(participants):
@@ -220,43 +166,6 @@ def add_reth(plan, fast_forward, el_cl_data, jwt_file, name=RETH_SERVICE_NAME):
     )
 
 
-def upload_scripts(plan):
-    return plan.upload_files(
-        src=static_files.FAST_FORWARD_SCRIPTS_DIRPATH, name="ff-scripts"
-    )
-
-
-def generator_command(
-    fast_forward,
-    network_params,
-    final_genesis_timestamp,
-    reth,
-    validator_count,
-    stop=None,
-    output_dir=CHAIN_DIR,
-    extra="",
-):
-    return (
-        "("
-        + (
-            generate_command(fast_forward, network_params, final_genesis_timestamp)
-            if stop == None
-            else stop
-        )
-        + " --testnet-dir="
-        + constants.GENESIS_DATA_MOUNTPOINT_ON_CLIENTS
-        + " --validator-count={0}".format(validator_count)
-        + " --engine-url=http://{0}:{1}".format(reth.ip_address, ENGINE_PORT)
-        + " --jwt-secret="
-        + constants.JWT_MOUNT_PATH_ON_CONTAINER
-        + " --output-dir="
-        + output_dir
-        + " --no-json"
-        + extra
-        + ")"
-    )
-
-
 # Generation takes about 10 ms per slot natively; leave room for a slower, shared Docker VM.
 def generation_wait(fast_forward):
     return 600 + fast_forward.target_slot // 10
@@ -284,37 +193,6 @@ def el_confirm_nodes(all_cl_contexts):
     )
 
 
-# Publishes the generated blocks up to the wall slot; the drip publishes the rest at their slot times.
-def insert_command(
-    network_params,
-    final_genesis_timestamp,
-    all_el_contexts,
-    all_cl_contexts,
-    report_dir,
-    timeout,
-    chain_dir=CHAIN_DIR,
-    report_name="insert.json",
-    until="",
-    max_gap=None,
-):
-    return "python3 {0}/insert.py --chain {1} --report {2}/{8} --seconds-per-slot {3} {4}{9} --timeout {5} --el-confirm={6} {7}".format(
-        SCRIPTS_DIR,
-        chain_dir,
-        report_dir,
-        network_params.seconds_per_slot,
-        "--until-slot={0}".format(
-            wall_slot_command(network_params, final_genesis_timestamp)
-        )
-        if until == ""
-        else until,
-        timeout,
-        el_confirm_nodes(all_cl_contexts),
-        node_specs(all_el_contexts, all_cl_contexts),
-        report_name,
-        "" if max_gap == None else " --max-gap-slots={0}".format(max_gap),
-    )
-
-
 # Publishing a long history takes many slots of wall clock (a 72k-slot history took about 45 minutes, 225 slots,
 # to generate and insert on three A nodes), and the drip publishes what the wall clock passed meanwhile before the
 # handover. Both the generated lead and the allowed insert gap grow with the history.
@@ -322,139 +200,8 @@ def max_insert_gap(fast_forward):
     return max(GENERATE_AHEAD_SLOTS, fast_forward.target_slot // 128 + 32)
 
 
-# history: checkpoint, before any beacon node starts. Generates the chain, feeds every EL its payloads
-# up to the last finalized checkpoint while the generator runs, keeps the anchor plus the blocks after it,
-# and serves the anchor as a beacon API for the beacon nodes' checkpoint sync.
-def generate_checkpoint(
-    plan,
-    fast_forward,
-    network_params,
-    el_cl_data,
-    jwt_file,
-    all_el_contexts,
-    participants,
-    validator_count,
-    final_genesis_timestamp,
-):
-    if fast_forward.worker:
-        return generate_checkpoint_worker(
-            plan,
-            fast_forward,
-            network_params,
-            el_cl_data,
-            jwt_file,
-            all_el_contexts,
-            participants,
-            validator_count,
-        )
-    check_participants(participants)
-    describe(plan, fast_forward)
-    reth = add_reth(plan, fast_forward, el_cl_data, jwt_file)
-    scripts = upload_scripts(plan)
-    slots_per_epoch = 8 if network_params.preset == "minimal" else 32
-    engines = " ".join(
-        [
-            "{0}=http://{1}:{2}".format(
-                el.service_name, el.ip_addr, el.engine_rpc_port_num
-            )
-            for el in all_el_contexts
-        ]
-    )
-    run = "\n".join(
-        [
-            "set -e",
-            "mkdir -p {0} {1}".format(HANDOVER_DIR, TAIL_DIR),
-            "echo gen_start=$(date +%s.%N) > " + HANDOVER_DIR + "/timing.txt",
-            "python3 {0}/checkpoint.py feed --prune --chain {1} --jwt {2} --slots-per-epoch {3} --report {4}/feed.json {5} > {4}/feed.log 2>&1 &".format(
-                SCRIPTS_DIR,
-                CHAIN_DIR,
-                constants.JWT_MOUNT_PATH_ON_CONTAINER,
-                slots_per_epoch,
-                HANDOVER_DIR,
-                engines,
-            ),
-            "feeder=$!",
-            "mkdir -p " + CHAIN_DIR,
-            generator_command(
-                fast_forward,
-                network_params,
-                final_genesis_timestamp,
-                reth,
-                validator_count,
-            )
-            + " || { kill $feeder; exit 1; }",
-            assert_target_command(fast_forward, CHAIN_DIR + "/summary.json")
-            + " || { kill $feeder; exit 1; }",
-            "echo gen_end=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
-            "wait $feeder || { cat " + HANDOVER_DIR + "/feed.log; exit 1; }",
-            "cat {0}/feed.log".format(HANDOVER_DIR),
-            "echo feed_end=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
-            "python3 {0}/checkpoint.py tail --chain {1} --out {2}".format(
-                SCRIPTS_DIR, CHAIN_DIR, TAIL_DIR
-            ),
-            "cp {0}/interchange.json {0}/summary.json {1}/".format(
-                CHAIN_DIR, HANDOVER_DIR
-            ),
-            # The run's container stays until the enclave goes; drop the full history it no longer needs.
-            "rm -rf " + CHAIN_DIR,
-        ]
-    )
-    plan.run_sh(
-        name="ff-generate-and-feed",
-        description="Generating the fast-forward chain and feeding every EL up to its last finalized checkpoint",
-        image=fast_forward.image,
-        env_vars={
-            "TIMESKIP_MNEMONIC": network_params.preregistered_validator_keys_mnemonic
-        },
-        files={
-            constants.GENESIS_DATA_MOUNTPOINT_ON_CLIENTS: el_cl_data.files_artifact_uuid,
-            constants.JWT_MOUNTPOINT_ON_CLIENTS: jwt_file,
-            SCRIPTS_DIR: scripts,
-        },
-        run=run,
-        store=[
-            StoreSpec(src=HANDOVER_DIR, name=HANDOVER_ARTIFACT),
-            StoreSpec(src=TAIL_DIR, name=TAIL_ARTIFACT),
-        ],
-        wait="{0}s".format(generation_wait(fast_forward)),
-    )
-    plan.remove_service(name=RETH_SERVICE_NAME)
-
-    plan.add_service(
-        name=CHECKPOINT_SERVICE_NAME,
-        config=ServiceConfig(
-            image=fast_forward.image,
-            entrypoint=["python3"],
-            cmd=[
-                SCRIPTS_DIR + "/checkpoint.py",
-                "serve",
-                "--dir",
-                TAIL_DIR,
-                "--network-config",
-                constants.GENESIS_DATA_MOUNTPOINT_ON_CLIENTS,
-                "--port",
-                str(CHECKPOINT_PORT),
-            ],
-            files={
-                constants.GENESIS_DATA_MOUNTPOINT_ON_CLIENTS: el_cl_data.files_artifact_uuid,
-                TAIL_DIR: TAIL_ARTIFACT,
-                SCRIPTS_DIR: scripts,
-            },
-            ports={
-                "http": PortSpec(
-                    number=CHECKPOINT_PORT,
-                    transport_protocol="TCP",
-                    application_protocol="http",
-                    wait="30s",
-                ),
-            },
-        ),
-    )
-
-
-# Publishes the generated chain up to the wall slot into every beacon node (history: full generates it here
-# first; history: checkpoint only publishes the blocks after the anchor), drips the later blocks at their slot
-# times, and picks the handover slot once every slow step is done.
+# Publishes the generated history into the beacon nodes (history: full generates it here first), then drips the
+# later blocks at their slot times and picks the handover slot once every slow step is done.
 def launch(
     plan,
     fast_forward,
@@ -466,144 +213,18 @@ def launch(
     all_cl_contexts,
     participants,
     validator_count,
-    final_genesis_timestamp,
 ):
-    if fast_forward.worker:
-        chain_artifact, report_artifact = publish_worker(
-            plan,
-            fast_forward,
-            network_params,
-            el_cl_data,
-            jwt_file,
-            all_el_contexts,
-            all_cl_contexts,
-            participants,
-            validator_count,
-        )
-    elif fast_forward.history == "checkpoint":
-        plan.run_sh(
-            name="ff-insert-tail",
-            description="Publishing the blocks after the checkpoint anchor into every beacon node",
-            image=fast_forward.image,
-            files={
-                CHAIN_DIR: TAIL_ARTIFACT,
-                SCRIPTS_DIR: "ff-scripts",
-            },
-            run=" && ".join(
-                [
-                    "mkdir -p " + REPORT_DIR,
-                    "echo insert_start=$(date +%s.%N) > " + REPORT_DIR + "/timing.txt",
-                    insert_command(
-                        network_params,
-                        final_genesis_timestamp,
-                        all_el_contexts,
-                        all_cl_contexts,
-                        REPORT_DIR,
-                        600,
-                    ),
-                    "echo insert_end=$(date +%s.%N) >> " + REPORT_DIR + "/timing.txt",
-                ]
-            ),
-            store=[StoreSpec(src=REPORT_DIR, name=INSERT_REPORT_ARTIFACT)],
-            wait="15m",
-        )
-        chain_artifact = TAIL_ARTIFACT
-        report_artifact = INSERT_REPORT_ARTIFACT
-    elif fast_forward.partition != None:
-        generate_partition(
-            plan,
-            fast_forward,
-            network_params,
-            el_cl_data,
-            jwt_file,
-            all_el_contexts,
-            all_cl_contexts,
-            participants,
-            validator_count,
-            final_genesis_timestamp,
-        )
-        chain_artifact = CHAIN_ARTIFACT
-        report_artifact = HANDOVER_ARTIFACT
-    else:
-        check_participants(participants)
-        describe(plan, fast_forward)
-        reth = add_reth(plan, fast_forward, el_cl_data, jwt_file)
-        upload_scripts(plan)
-        # Every node imports every block; give slow importers room so the report shows the real cost.
-        insert_timeout = max(300, fast_forward.target_slot)
-        run = " && ".join(
-            [
-                "mkdir -p " + HANDOVER_DIR,
-                "echo gen_start=$(date +%s.%N) > " + HANDOVER_DIR + "/timing.txt",
-                generator_command(
-                    fast_forward,
-                    network_params,
-                    final_genesis_timestamp,
-                    reth,
-                    validator_count,
-                ),
-                assert_target_command(fast_forward, CHAIN_DIR + "/summary.json"),
-                "echo gen_end=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
-                "cp {0}/interchange.json {0}/summary.json {1}/".format(
-                    CHAIN_DIR, HANDOVER_DIR
-                ),
-                insert_command(
-                    network_params,
-                    final_genesis_timestamp,
-                    all_el_contexts,
-                    all_cl_contexts,
-                    HANDOVER_DIR,
-                    insert_timeout,
-                    max_gap=max_insert_gap(fast_forward),
-                ),
-                "echo insert_end=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
-                "rm -rf " + CHAIN_DIR + "/payloads",
-            ]
-        )
-        plan.run_sh(
-            name="ff-generate-and-insert",
-            description="Generating the fast-forward chain and publishing it into every beacon node",
-            image=fast_forward.image,
-            env_vars={
-                "TIMESKIP_MNEMONIC": network_params.preregistered_validator_keys_mnemonic
-            },
-            files={
-                constants.GENESIS_DATA_MOUNTPOINT_ON_CLIENTS: el_cl_data.files_artifact_uuid,
-                constants.JWT_MOUNTPOINT_ON_CLIENTS: jwt_file,
-                SCRIPTS_DIR: "ff-scripts",
-            },
-            run=run,
-            store=[
-                StoreSpec(src=HANDOVER_DIR, name=HANDOVER_ARTIFACT),
-                StoreSpec(src=CHAIN_DIR, name=CHAIN_ARTIFACT),
-            ],
-            wait="{0}s".format(generation_wait(fast_forward) + insert_timeout + 60),
-        )
-        # reth keeps gigabytes in its container layer and is not needed once the chain exists.
-        plan.remove_service(name=RETH_SERVICE_NAME)
-        chain_artifact = CHAIN_ARTIFACT
-        report_artifact = HANDOVER_ARTIFACT
-
-    # With a partition, the drip and the handover cover branch A's nodes only; B's nodes wait for the heal.
-    a_el_contexts = on_branch(all_el_contexts, participants, "a")
-    a_cl_contexts = on_branch(all_cl_contexts, participants, "a")
-    if fast_forward.worker:
-        drip_worker(
-            plan,
-            fast_forward,
-            node_specs(a_el_contexts, a_cl_contexts),
-            el_confirm_nodes(a_cl_contexts),
-        )
-    else:
-        drip(
-            plan,
-            fast_forward,
-            network_params,
-            chain_artifact,
-            report_artifact,
-            node_specs(a_el_contexts, a_cl_contexts),
-            el_confirm_nodes(a_cl_contexts),
-        )
+    publish(
+        plan,
+        fast_forward,
+        network_params,
+        el_cl_data,
+        jwt_file,
+        all_el_contexts,
+        all_cl_contexts,
+        participants,
+        validator_count,
+    )
 
     # Teku starts gossip only on a sync-state change or a new peer while near the head; API import triggers neither.
     for ctx in all_cl_contexts:
@@ -611,6 +232,15 @@ def launch(
             plan.stop_service(name=ctx.beacon_service_name)
             plan.start_service(name=ctx.beacon_service_name)
 
+    # With a partition, the drip and the handover cover branch A's nodes only; B's nodes wait for the heal.
+    a_el_contexts = on_branch(all_el_contexts, participants, "a")
+    a_cl_contexts = on_branch(all_cl_contexts, participants, "a")
+    drip(
+        plan,
+        fast_forward,
+        node_specs(a_el_contexts, a_cl_contexts),
+        el_confirm_nodes(a_cl_contexts),
+    )
     choose_handover_slot(plan, fast_forward)
 
     if handover.nimbus_artifact != None:
@@ -629,200 +259,8 @@ def launch(
         )
 
 
-# history: full with a partition. Two generators with identical flags share the prefix up to the split slot; then
-# A's validators build branch A (generated past the wall clock like the default path) and B's build branch B for
-# b_epochs. Each branch is published only into its own nodes; B's nodes then sit on B, isolated, until the heal.
-def generate_partition(
-    plan,
-    fast_forward,
-    network_params,
-    el_cl_data,
-    jwt_file,
-    all_el_contexts,
-    all_cl_contexts,
-    participants,
-    validator_count,
-    final_genesis_timestamp,
-):
-    check_participants(participants)
-    describe(plan, fast_forward)
-    partition = fast_forward.partition
-    a_ranges, b_ranges = branch_ranges(participants)
-    if a_ranges == "" or b_ranges == "":
-        fail(
-            "fast_forward.partition needs validators on both branches (ff_branch: a and b)"
-        )
-    plan.print(
-        "fast_forward.partition: split at slot {0}; A validators {1}, B validators {2}; B runs to slot {3}".format(
-            partition.split_slot, a_ranges, b_ranges, partition.b_last_slot
-        )
-    )
-    reth = add_reth(plan, fast_forward, el_cl_data, jwt_file)
-    reth_b = add_reth(plan, fast_forward, el_cl_data, jwt_file, RETH_B_SERVICE_NAME)
-    upload_scripts(plan)
-    split = " --split-slot={0}".format(partition.split_slot)
-    a_els, a_cls = (
-        on_branch(all_el_contexts, participants, "a"),
-        on_branch(all_cl_contexts, participants, "a"),
-    )
-    b_els, b_cls = (
-        on_branch(all_el_contexts, participants, "b"),
-        on_branch(all_cl_contexts, participants, "b"),
-    )
-    insert_timeout = max(300, fast_forward.target_slot)
-    # B first: with no finality, every block makes fork choice walk and persist the whole unpruned proto-array,
-    # so B's generation time grows with the square of its length and can far exceed A's. A then starts with a fresh
-    # wall clock, so its blocks still reach past the handover; B's insert runs alongside A's generation.
-    b_insert = insert_command(
-        network_params,
-        final_genesis_timestamp,
-        b_els,
-        b_cls,
-        HANDOVER_DIR,
-        insert_timeout,
-        chain_dir=CHAIN_B_DIR,
-        report_name="insert-b.json",
-        # B ends before the wall clock and its nodes have no validators yet, so there is no handover gap to check.
-        until="--no-gap-check",
-    )
-    run = "\n".join(
-        [
-            "set -e",
-            "mkdir -p {0} {1} {2}".format(HANDOVER_DIR, CHAIN_DIR, CHAIN_B_OUT_DIR),
-            "echo gen_b_start=$(date +%s.%N) > " + HANDOVER_DIR + "/timing.txt",
-            generator_command(
-                fast_forward,
-                network_params,
-                final_genesis_timestamp,
-                reth_b,
-                validator_count,
-                stop="timeskip --until-slot={0}".format(partition.b_last_slot),
-                output_dir=CHAIN_B_DIR,
-                extra=split + " --proposers=" + b_ranges + " --expect-prefix-finality",
-            )
-            + " > {0}/generate-b.log 2>&1 || {{ tail -n 50 {0}/generate-b.log; exit 1; }}".format(
-                HANDOVER_DIR
-            ),
-            "tail -n 3 {0}/generate-b.log".format(HANDOVER_DIR),
-            "echo gen_b_end=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
-            "( "
-            + b_insert
-            + " > {0}/insert-b.log 2>&1; echo insert_b_end=$(date +%s.%N) >> {0}/timing.txt ) &".format(
-                HANDOVER_DIR
-            ),
-            "insert_b=$!",
-            "echo gen_start=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
-            generator_command(
-                fast_forward,
-                network_params,
-                final_genesis_timestamp,
-                reth,
-                validator_count,
-                extra=split + " --proposers=" + a_ranges,
-            )
-            + " || { kill $insert_b; exit 1; }",
-            assert_target_command(fast_forward, CHAIN_DIR + "/summary.json")
-            + " || { kill $insert_b; exit 1; }",
-            "echo gen_end=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
-            "cp {0}/interchange.json {0}/summary.json {1}/".format(
-                CHAIN_DIR, HANDOVER_DIR
-            ),
-            insert_command(
-                network_params,
-                final_genesis_timestamp,
-                a_els,
-                a_cls,
-                HANDOVER_DIR,
-                insert_timeout,
-                max_gap=max_insert_gap(fast_forward),
-            ),
-            "echo insert_end=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
-            "wait $insert_b || true",
-            "cat {0}/insert-b.log".format(HANDOVER_DIR),
-            "grep -q '^ff-insert: all' {0}/insert-b.log".format(HANDOVER_DIR),
-            "cp {0}/manifest.json {0}/summary.json {0}/interchange.json {0}/attesters.json {1}/".format(
-                CHAIN_B_DIR, CHAIN_B_OUT_DIR
-            ),
-            "rm -rf {0} {1}/payloads".format(CHAIN_B_DIR, CHAIN_DIR),
-        ]
-    )
-    plan.run_sh(
-        name="ff-generate-and-insert",
-        description="Generating branches A and B and publishing each into its own beacon nodes",
-        image=fast_forward.image,
-        env_vars={
-            "TIMESKIP_MNEMONIC": network_params.preregistered_validator_keys_mnemonic
-        },
-        files={
-            constants.GENESIS_DATA_MOUNTPOINT_ON_CLIENTS: el_cl_data.files_artifact_uuid,
-            constants.JWT_MOUNTPOINT_ON_CLIENTS: jwt_file,
-            SCRIPTS_DIR: "ff-scripts",
-        },
-        run=run,
-        store=[
-            StoreSpec(src=HANDOVER_DIR, name=HANDOVER_ARTIFACT),
-            StoreSpec(src=CHAIN_DIR, name=CHAIN_ARTIFACT),
-            StoreSpec(src=CHAIN_B_OUT_DIR, name=CHAIN_B_ARTIFACT),
-        ],
-        wait="{0}s".format(generation_wait(fast_forward) + 2 * insert_timeout + 60),
-    )
-    plan.remove_service(name=RETH_SERVICE_NAME)
-    plan.remove_service(name=RETH_B_SERVICE_NAME)
-
-
-# Publishes the generated blocks after the inserted history at their slot times, in the background until handover.
-def drip(
-    plan,
-    fast_forward,
-    network_params,
-    chain_artifact,
-    report_artifact,
-    nodes,
-    el_confirm,
-):
-    files = {
-        CHAIN_DIR: chain_artifact,
-        REPORT_DIR: report_artifact,
-        SCRIPTS_DIR: "ff-scripts",
-    }
-    merge = ""
-    if fast_forward.partition != None:
-        files[CHAIN_B_DIR] = CHAIN_B_ARTIFACT
-        merge = " --merge-interchange {0}/interchange.json".format(CHAIN_B_DIR)
-    plan.add_service(
-        name=DRIP_SERVICE_NAME,
-        config=ServiceConfig(
-            image=fast_forward.image,
-            files=files,
-            entrypoint=["sh", "-c"],
-            cmd=[
-                "exec python3 -u {0}/drip.py --chain {1} --history-head $(python3 -c \"import json; print(json.load(open('{2}/insert.json'))['head_slot'])\") --out {3} --seconds-per-slot {4} --go-file {5} --lead-slots {6} --vc-lead-seconds {7} --el-confirm={8}{9}{11} {10}".format(
-                    SCRIPTS_DIR,
-                    CHAIN_DIR,
-                    REPORT_DIR,
-                    WATERMARK_DIR,
-                    network_params.seconds_per_slot,
-                    GO_FILE,
-                    HANDOVER_LEAD_SLOTS,
-                    VC_LEAD_SECONDS,
-                    el_confirm,
-                    ""
-                    if fast_forward.handover_slot == None
-                    else " --handover-slot {0}".format(fast_forward.handover_slot),
-                    nodes,
-                    merge,
-                )
-            ],
-        ),
-    )
-
-
 # Once every slow step is done, the drip picks the handover slot and writes the watermark for it.
 def choose_handover_slot(plan, fast_forward):
-    plan.exec(
-        service_name=DRIP_SERVICE_NAME,
-        recipe=ExecRecipe(command=["touch", GO_FILE]),
-    )
     result = plan.wait(
         service_name=DRIP_SERVICE_NAME,
         recipe=ExecRecipe(command=["cat", WATERMARK_DIR + "/status"]),
@@ -837,32 +275,31 @@ def choose_handover_slot(plan, fast_forward):
         target_value="ok",
         description="fast_forward handover: see the ff-drip service log",
     )
-    if fast_forward.worker:
-        # The watermark at the handover slot; with a partition, merged with B's, whose keys sign again after the heal.
-        sources = [
-            '"{0}/v1/interchange?through_slot=$FF_HANDOVER_SLOT"'.format(
-                worker_url(WORKER_SERVICE_NAME)
-            )
-        ]
-        if fast_forward.partition != None:
-            sources.append(
-                '"{0}/v1/interchange?through_slot=tip"'.format(
-                    worker_url(WORKER_B_SERVICE_NAME)
-                )
-            )
-        plan.exec(
-            service_name=DRIP_SERVICE_NAME,
-            recipe=ExecRecipe(
-                command=[
-                    "sh",
-                    "-c",
-                    ". {0}/handover.env && timeskip interchange merge --out {0}/interchange.json {1}".format(
-                        WATERMARK_DIR, " ".join(sources)
-                    ),
-                ]
-            ),
-            description="Fetching the fast-forward watermark for the handover slot",
+    # The watermark at the handover slot; with a partition, merged with B's, whose keys sign again after the heal.
+    sources = [
+        '"{0}/v1/interchange?through_slot=$FF_HANDOVER_SLOT"'.format(
+            worker_url(WORKER_SERVICE_NAME)
         )
+    ]
+    if fast_forward.partition != None:
+        sources.append(
+            '"{0}/v1/interchange?through_slot=tip"'.format(
+                worker_url(WORKER_B_SERVICE_NAME)
+            )
+        )
+    plan.exec(
+        service_name=DRIP_SERVICE_NAME,
+        recipe=ExecRecipe(
+            command=[
+                "sh",
+                "-c",
+                ". {0}/handover.env && timeskip interchange merge --out {0}/interchange.json {1}".format(
+                    WATERMARK_DIR, " ".join(sources)
+                ),
+            ]
+        ),
+        description="Fetching the fast-forward watermark for the handover slot",
+    )
     plan.store_service_files(
         service_name=DRIP_SERVICE_NAME,
         src=WATERMARK_DIR,
@@ -896,7 +333,9 @@ def load_in_process_keys(
     if len(specs) == 0:
         return
     files[WATERMARK_DIR] = WATERMARK_ARTIFACT
-    files[SCRIPTS_DIR] = "ff-scripts"
+    files[SCRIPTS_DIR] = plan.upload_files(
+        src=static_files.FAST_FORWARD_SCRIPTS_DIRPATH, name="ff-scripts"
+    )
     files[constants.KEYMANAGER_MOUNT_PATH_ON_CLIENTS] = plan.upload_files(
         src=static_files.KEYMANAGER_PATH_FILEPATH, name="ff-keymanager-token"
     )
@@ -973,7 +412,7 @@ def worker_expect(fast_forward):
     ]
 
 
-# Generates past the wall clock like generate_command: GENERATE_AHEAD_SLOTS or more, never past max_slot.
+# Generates past the wall clock: GENERATE_AHEAD_SLOTS or more, never past max_slot.
 def worker_wall_clock_stop(fast_forward):
     ahead = max_insert_gap(fast_forward)
     if fast_forward.handover_slot != None:
@@ -1101,10 +540,10 @@ def replay_command(worker, nodes, el_confirm, args):
     )
 
 
-# history: checkpoint with a worker, before any beacon node starts: the worker generates the chain while
+# history: checkpoint, before any beacon node starts: the worker generates the chain while
 # feed-engine streams its payloads into every EL up to the anchor; the beacon nodes then checkpoint-sync from the
 # worker's beacon port.
-def generate_checkpoint_worker(
+def generate_checkpoint(
     plan,
     fast_forward,
     network_params,
@@ -1162,9 +601,9 @@ def generate_checkpoint_worker(
     plan.remove_service(name=RETH_SERVICE_NAME)
 
 
-# fast_forward.worker: publishes the generated history into the beacon nodes up to the wall slot (history: full
+# Publishes the generated history into the beacon nodes up to the wall slot (history: full
 # generates it here first, B before A with a partition) with replay-beacon bursts.
-def publish_worker(
+def publish(
     plan,
     fast_forward,
     network_params,
@@ -1197,7 +636,7 @@ def publish_worker(
             store=[StoreSpec(src=REPORT_DIR, name=INSERT_REPORT_ARTIFACT)],
             wait="15m",
         )
-        return TAIL_ARTIFACT, INSERT_REPORT_ARTIFACT
+        return
 
     check_participants(participants)
     describe(plan, fast_forward)
@@ -1301,14 +740,13 @@ def publish_worker(
         wait="{0}s".format(insert_timeout + 60),
     )
     export_run(plan, WORKER_SERVICE_NAME, CHAIN_ARTIFACT)
-    return CHAIN_ARTIFACT, HANDOVER_ARTIFACT
 
 
-# fast_forward.worker: replay-beacon publishes the blocks after every node's head at their slot times, in the
-# background until the handover slot, which it picks once the go file exists.
-def drip_worker(plan, fast_forward, nodes, el_confirm):
-    args = "--slot-time --handover-lead-slots {0} --vc-lead-seconds {1} --go-file {2} --out {3} --keep-alive".format(
-        HANDOVER_LEAD_SLOTS, VC_LEAD_SECONDS, GO_FILE, WATERMARK_DIR
+# replay-beacon publishes the blocks after every node's head at their slot times, in the background, and picks the
+# handover slot as soon as every node holds the current block; it then publishes up to that slot.
+def drip(plan, fast_forward, nodes, el_confirm):
+    args = "--slot-time --handover-lead-slots {0} --vc-lead-seconds {1} --out {2} --keep-alive".format(
+        HANDOVER_LEAD_SLOTS, VC_LEAD_SECONDS, WATERMARK_DIR
     )
     if fast_forward.handover_slot != None:
         args += " --handover-slot {0}".format(fast_forward.handover_slot)
