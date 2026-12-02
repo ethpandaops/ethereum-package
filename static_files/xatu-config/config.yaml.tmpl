@@ -1,0 +1,22 @@
+logging: info
+metricsAddr: ":{{ .MetricsPort }}"
+
+clickhouse:
+  dsn: "{{ .ClickHouseDSN }}"
+
+services:
+{{- if .ServerPort }}
+  - name: server
+    type: server
+    config:
+      addr: ":{{ .ServerPort }}"
+{{- end }}
+{{- if .BeaconNodeAddress }}
+  - name: cannon
+    type: cannon
+    config:
+      ethereum:
+        overrideNetworkName: "{{ .NetworkName }}"
+        beacon:
+          address: "{{ .BeaconNodeAddress }}"
+{{- end }}

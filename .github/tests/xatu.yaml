@@ -1,0 +1,7 @@
+participants:
+  - el_type: geth
+    cl_type: lighthouse
+    count: 2
+additional_services:
+  - xatu
+  - prometheus_grafana

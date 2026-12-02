@@ -90,6 +90,7 @@ ATTR_TO_BE_SKIPPED_AT_ROOT = (
     "tx_fuzz_params",
     "rakoon_params",
     "xatu_sentry_params",
+    "xatu_params",
     "port_publisher",
     "spamoor_params",
     "disruptoor_params",
@@ -130,6 +131,7 @@ def input_parser(plan, input_args):
     result["prometheus_params"] = get_default_prometheus_params()
     result["tempo_params"] = get_default_tempo_params()
     result["xatu_sentry_params"] = get_default_xatu_sentry_params()
+    result["xatu_params"] = get_default_xatu_params()
     result["persistent"] = False
     result["parallel_keystore_generation"] = False
     result["global_tolerations"] = []
@@ -200,6 +202,10 @@ def input_parser(plan, input_args):
             for sub_attr in input_args["xatu_sentry_params"]:
                 sub_value = input_args["xatu_sentry_params"][sub_attr]
                 result["xatu_sentry_params"][sub_attr] = sub_value
+        elif attr == "xatu_params":
+            for sub_attr in input_args["xatu_params"]:
+                sub_value = input_args["xatu_params"][sub_attr]
+                result["xatu_params"][sub_attr] = sub_value
         elif attr == "port_publisher":
             result["port_publisher"] = get_port_publisher_params("user", input_args)
         elif attr == "snooper_params":
@@ -250,6 +256,13 @@ def input_parser(plan, input_args):
                         result["trueblocks_params"]["scrape"][k] = v
                 else:
                     result["trueblocks_params"][sub_attr] = sub_value
+
+    if (
+        "xatu" in result["additional_services"]
+        and result["xatu_sentry_params"]["xatu_server_addr"]
+        == get_default_xatu_sentry_params()["xatu_server_addr"]
+    ):
+        result["xatu_sentry_params"]["xatu_server_addr"] = constants.XATU_SERVER_ADDR
 
     enabled_port_publisher_groups = [
         group
@@ -1192,6 +1205,11 @@ def input_parser(plan, input_args):
         parallel_keystore_generation=result["parallel_keystore_generation"],
         disable_peer_scoring=result["disable_peer_scoring"],
         persistent=result["persistent"],
+        xatu_params=struct(
+            image=result["xatu_params"]["image"],
+            clickhouse_image=result["xatu_params"]["clickhouse_image"],
+            cannon_enabled=result["xatu_params"]["cannon_enabled"],
+        ),
         xatu_sentry_params=struct(
             xatu_sentry_image=result["xatu_sentry_params"]["xatu_sentry_image"],
             xatu_server_addr=result["xatu_sentry_params"]["xatu_server_addr"],
@@ -1446,6 +1464,7 @@ def parse_network_params(plan, input_args):
 
     total_participant_count = 0
     actual_num_validators = 0
+    xatu_service_enabled = "xatu" in input_args.get("additional_services", [])
     # validation of the above defaults
     for index, participant in enumerate(result["participants"]):
         el_type = participant["el_type"]
@@ -1601,7 +1620,9 @@ def parse_network_params(plan, input_args):
 
         xatu_sentry_enabled = participant["xatu_sentry_enabled"]
         if xatu_sentry_enabled == None:
-            participant["xatu_sentry_enabled"] = result["xatu_sentry_enabled"]
+            participant["xatu_sentry_enabled"] = (
+                result["xatu_sentry_enabled"] or xatu_service_enabled
+            )
 
         blobber_enabled = participant["blobber_enabled"]
         if blobber_enabled:
@@ -2301,6 +2322,14 @@ def get_default_tempo_params():
     }
 
 
+def get_default_xatu_params():
+    return {
+        "image": "ethpandaops/xatu:latest",
+        "clickhouse_image": "clickhouse/clickhouse-server:26.3",
+        "cannon_enabled": True,
+    }
+
+
 def get_default_xatu_sentry_params():
     return {
         "xatu_sentry_image": "ethpandaops/xatu:latest",
@@ -2790,6 +2819,8 @@ def docker_cache_image_override(plan, result):
         "mev_params.mev_boost_image",
         "mev_params.mock_mev_image",
         "xatu_sentry_params.xatu_sentry_image",
+        "xatu_params.image",
+        "xatu_params.clickhouse_image",
         "tx_fuzz_params.image",
         "rakoon_params.image",
         "prometheus_params.image",

@@ -1,0 +1,208 @@
+shared_utils = import_module("../shared_utils/shared_utils.star")
+static_files = import_module("../static_files/static_files.star")
+constants = import_module("../package_io/constants.star")
+
+CLICKHOUSE_SERVICE_NAME = "xatu-clickhouse"
+SERVER_SERVICE_NAME = "xatu-server"
+CANNON_SERVICE_NAME = "xatu-cannon"
+
+CLICKHOUSE_HTTP_PORT_ID = "http"
+CLICKHOUSE_HTTP_PORT_NUMBER = 8123
+CLICKHOUSE_NATIVE_PORT_ID = "native"
+CLICKHOUSE_NATIVE_PORT_NUMBER = 9000
+SERVER_GRPC_PORT_ID = "grpc"
+SERVER_GRPC_PORT_NUMBER = 8080
+METRICS_PORT_NUMBER = 9090
+
+CONFIG_MOUNT_DIRPATH = "/config"
+CONFIG_FILENAME = "config.yaml"
+CLICKHOUSE_CONFIG_MOUNT_DIRPATH = "/etc/clickhouse-server/config.d"
+CLICKHOUSE_DATA_DIRPATH = "/var/lib/clickhouse"
+
+
+def launch(
+    plan,
+    xatu_params,
+    network_params,
+    persistent,
+    global_node_selectors,
+    global_tolerations,
+    port_publisher,
+    additional_service_index,
+):
+    tolerations = shared_utils.get_tolerations(global_tolerations=global_tolerations)
+
+    clickhouse_files = {
+        CLICKHOUSE_CONFIG_MOUNT_DIRPATH: plan.upload_files(
+            src=static_files.XATU_CLICKHOUSE_CONFIG_FILEPATH,
+            name="xatu-clickhouse-config",
+        ),
+    }
+    if persistent:
+        clickhouse_files[CLICKHOUSE_DATA_DIRPATH] = Directory(
+            persistent_key="data-{0}".format(CLICKHOUSE_SERVICE_NAME),
+        )
+
+    clickhouse = plan.add_service(
+        CLICKHOUSE_SERVICE_NAME,
+        ServiceConfig(
+            image=xatu_params.clickhouse_image,
+            ports={
+                CLICKHOUSE_HTTP_PORT_ID: shared_utils.new_port_spec(
+                    CLICKHOUSE_HTTP_PORT_NUMBER,
+                    shared_utils.TCP_PROTOCOL,
+                    shared_utils.HTTP_APPLICATION_PROTOCOL,
+                ),
+                CLICKHOUSE_NATIVE_PORT_ID: shared_utils.new_port_spec(
+                    CLICKHOUSE_NATIVE_PORT_NUMBER,
+                    shared_utils.TCP_PROTOCOL,
+                ),
+            },
+            public_ports=shared_utils.get_additional_service_standard_public_port(
+                port_publisher,
+                CLICKHOUSE_HTTP_PORT_ID,
+                additional_service_index,
+                0,
+            ),
+            env_vars={"CLICKHOUSE_SKIP_USER_SETUP": "1"},
+            files=clickhouse_files,
+            ready_conditions=ReadyCondition(
+                recipe=GetHttpRequestRecipe(
+                    port_id=CLICKHOUSE_HTTP_PORT_ID,
+                    endpoint="/ping",
+                ),
+                field="code",
+                assertion="==",
+                target_value=200,
+                timeout="2m",
+            ),
+            node_selectors=global_node_selectors,
+            tolerations=tolerations,
+        ),
+    )
+
+    dsn = "clickhouse://default:@{0}:{1}/{2}".format(
+        clickhouse.name, CLICKHOUSE_NATIVE_PORT_NUMBER, network_params.network
+    )
+
+    add_xatu_service(
+        plan,
+        SERVER_SERVICE_NAME,
+        xatu_params,
+        {
+            "MetricsPort": METRICS_PORT_NUMBER,
+            "ClickHouseDSN": dsn,
+            "ServerPort": SERVER_GRPC_PORT_NUMBER,
+        },
+        {
+            SERVER_GRPC_PORT_ID: shared_utils.new_port_spec(
+                SERVER_GRPC_PORT_NUMBER,
+                shared_utils.TCP_PROTOCOL,
+                wait="5m",
+            ),
+        },
+        shared_utils.get_additional_service_standard_public_port(
+            port_publisher,
+            SERVER_GRPC_PORT_ID,
+            additional_service_index,
+            1,
+        ),
+        global_node_selectors,
+        tolerations,
+    )
+
+    return struct(
+        clickhouse_host=clickhouse.name,
+        clickhouse_http_port=CLICKHOUSE_HTTP_PORT_NUMBER,
+        database=network_params.network,
+        dsn=dsn,
+    )
+
+
+def launch_cannon(
+    plan,
+    xatu,
+    xatu_params,
+    network_params,
+    beacon_http_url,
+    global_node_selectors,
+    global_tolerations,
+):
+    add_xatu_service(
+        plan,
+        CANNON_SERVICE_NAME,
+        xatu_params,
+        {
+            "MetricsPort": METRICS_PORT_NUMBER,
+            "ClickHouseDSN": xatu.dsn,
+            "NetworkName": network_params.network,
+            "BeaconNodeAddress": beacon_http_url,
+        },
+        {},
+        {},
+        global_node_selectors,
+        shared_utils.get_tolerations(global_tolerations=global_tolerations),
+    )
+
+
+def get_metrics_jobs(xatu_params):
+    names = [SERVER_SERVICE_NAME]
+    if xatu_params.cannon_enabled:
+        names.append(CANNON_SERVICE_NAME)
+
+    return [
+        {
+            "Name": name,
+            "Endpoint": "{0}:{1}".format(name, METRICS_PORT_NUMBER),
+            "MetricsPath": "/metrics",
+            "Labels": {"service": name},
+            "ScrapeInterval": "15s",
+        }
+        for name in names
+    ]
+
+
+def add_xatu_service(
+    plan,
+    service_name,
+    xatu_params,
+    template_data,
+    ports,
+    public_ports,
+    node_selectors,
+    tolerations,
+):
+    config_name = "{0}-{1}".format(service_name, CONFIG_FILENAME)
+    config = plan.render_templates(
+        {
+            config_name: shared_utils.new_template_and_data(
+                read_file(static_files.XATU_CONFIG_TEMPLATE_FILEPATH),
+                template_data,
+            ),
+        },
+        config_name,
+    )
+
+    ports[constants.METRICS_PORT_ID] = shared_utils.new_port_spec(
+        METRICS_PORT_NUMBER,
+        shared_utils.TCP_PROTOCOL,
+        shared_utils.HTTP_APPLICATION_PROTOCOL,
+        wait=None,
+    )
+
+    plan.add_service(
+        service_name,
+        ServiceConfig(
+            image=xatu_params.image,
+            ports=ports,
+            public_ports=public_ports,
+            files={CONFIG_MOUNT_DIRPATH: config},
+            cmd=[
+                "run",
+                "--config",
+                shared_utils.path_join(CONFIG_MOUNT_DIRPATH, config_name),
+            ],
+            node_selectors=node_selectors,
+            tolerations=tolerations,
+        ),
+    )

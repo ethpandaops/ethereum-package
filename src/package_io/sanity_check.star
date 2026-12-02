@@ -391,6 +391,11 @@ SUBCATEGORY_PARAMS = {
         "xatu_server_headers",
         "beacon_subscriptions",
     ],
+    "xatu_params": [
+        "image",
+        "clickhouse_image",
+        "cannon_enabled",
+    ],
     "snooper_params": [
         "enabled",
         "image",
@@ -516,6 +521,7 @@ ADDITIONAL_SERVICES_PARAMS = [
     "trueblocks",
     "otel",
     "buildoor",
+    "xatu",
 ]
 
 ADDITIONAL_CATEGORY_PARAMS = {

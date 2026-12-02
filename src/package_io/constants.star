@@ -364,3 +364,5 @@ NODE_INDEX_LABEL_KEY = "ethereum-package.node-index"
 VOLUME_SIZE["mainnet-shadowfork"] = VOLUME_SIZE["mainnet"]
 VOLUME_SIZE["sepolia-shadowfork"] = VOLUME_SIZE["sepolia"]
 VOLUME_SIZE["hoodi-shadowfork"] = VOLUME_SIZE["hoodi"]
+
+XATU_SERVER_ADDR = "xatu-server:8080"

@@ -649,7 +649,8 @@ participants:
     ethereum_metrics_exporter_enabled: null
 
     # Enables Xatu Sentry for this participant. Can be set globally.
-    # Defaults to null and then set to global xatu_sentry_enabled (false)
+    # Defaults to null and then set to global xatu_sentry_enabled (false),
+    # or to true when the xatu additional service is enabled
     xatu_sentry_enabled: null
 
     # Prometheus additional configuration for a given participant prometheus target.
@@ -1132,6 +1133,7 @@ additional_services:
   - tracoor
   - trueblocks
   - tx_fuzz
+  - xatu
 
 # Configuration place for blockscout explorer - https://github.com/blockscout/blockscout
 blockscout_params:
@@ -1683,6 +1685,7 @@ xatu_sentry_params:
   # The image to use for Xatu Sentry
   xatu_sentry_image: ethpandaops/xatu:latest
   # GRPC Endpoint of Xatu Server to send events to
+  # Defaults to the in-enclave xatu-server:8080 when the xatu additional service is enabled
   xatu_server_addr: localhost:8080
   # Enables TLS to Xatu Server
   xatu_server_tls: false
@@ -1701,6 +1704,22 @@ xatu_sentry_params:
     - contribution_and_proof
     - blob_sidecar
     - data_column_sidecar
+
+# Xatu params, used by the xatu additional service.
+# It runs a single-node ClickHouse (xatu-clickhouse) with the same schema as the
+# production Xatu clusters, a Xatu server (xatu-server) that every participant's
+# Xatu Sentry sends to, and a Xatu cannon (xatu-cannon) that derives canonical
+# data from the first participant's beacon node. Data lands in the ClickHouse
+# database named after network_params.network (`kurtosis` by default), e.g.
+#   SELECT * FROM `kurtosis`.beacon_api_eth_v1_events_head WHERE meta_network_name = 'kurtosis'
+xatu_params:
+  # The image to use for the Xatu server and cannon
+  image: ethpandaops/xatu:latest
+  # The image to use for ClickHouse
+  clickhouse_image: clickhouse/clickhouse-server:26.3
+  # Run a Xatu cannon against the first participant's beacon node
+  cannon_enabled: true
+
 # Nginx params
 # Nginx public port to port forward to local machine
 # Defaults to 9090; only takes effect when the nginx additional service is enabled
