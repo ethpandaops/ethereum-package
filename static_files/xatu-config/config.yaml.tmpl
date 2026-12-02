@@ -3,6 +3,8 @@ metricsAddr: ":{{ .MetricsPort }}"
 
 clickhouse:
   dsn: "{{ .ClickHouseDSN }}"
+  insertSettings:
+    insert_quorum: 0
 
 services:
 {{- if .ServerPort }}
