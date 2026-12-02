@@ -1209,6 +1209,8 @@ def input_parser(plan, input_args):
             image=result["xatu_params"]["image"],
             clickhouse_image=result["xatu_params"]["clickhouse_image"],
             cannon_enabled=result["xatu_params"]["cannon_enabled"],
+            cannon_el_enabled=result["xatu_params"]["cannon_el_enabled"],
+            cannon_el_image=result["xatu_params"]["cannon_el_image"],
         ),
         xatu_sentry_params=struct(
             xatu_sentry_image=result["xatu_sentry_params"]["xatu_sentry_image"],
@@ -2327,6 +2329,8 @@ def get_default_xatu_params():
         "image": "ethpandaops/xatu:latest",
         "clickhouse_image": "clickhouse/clickhouse-server:26.3",
         "cannon_enabled": True,
+        "cannon_el_enabled": True,
+        "cannon_el_image": "ethpandaops/xatu:cryo-latest",
     }
 
 
@@ -2821,6 +2825,7 @@ def docker_cache_image_override(plan, result):
         "xatu_sentry_params.xatu_sentry_image",
         "xatu_params.image",
         "xatu_params.clickhouse_image",
+        "xatu_params.cannon_el_image",
         "tx_fuzz_params.image",
         "rakoon_params.image",
         "prometheus_params.image",

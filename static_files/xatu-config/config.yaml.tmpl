@@ -19,4 +19,14 @@ services:
         overrideNetworkName: "{{ .NetworkName }}"
         beacon:
           address: "{{ .BeaconNodeAddress }}"
+{{- if .ExecutionNodeAddress }}
+        execution:
+          address: "{{ .ExecutionNodeAddress }}"
+      derivers:
+        execution:
+{{- range .ExecutionDerivers }}
+          {{ . }}:
+            enabled: true
+{{- end }}
+{{- end }}
 {{- end }}

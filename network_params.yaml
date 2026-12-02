@@ -268,6 +268,8 @@ xatu_params:
   image: ethpandaops/xatu:latest
   clickhouse_image: clickhouse/clickhouse-server:26.3
   cannon_enabled: true
+  cannon_el_enabled: true
+  cannon_el_image: ethpandaops/xatu:cryo-latest
 nginx_port: 9090
 global_tolerations: []
 global_node_selectors: {}

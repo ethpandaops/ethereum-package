@@ -19,6 +19,40 @@ CONFIG_FILENAME = "config.yaml"
 CLICKHOUSE_CONFIG_MOUNT_DIRPATH = "/etc/clickhouse-server/config.d"
 CLICKHOUSE_DATA_DIRPATH = "/var/lib/clickhouse"
 
+EXECUTION_ETH_DERIVERS = [
+    "block",
+    "transaction",
+    "logs",
+    "erc20Transfers",
+    "erc721Transfers",
+]
+EXECUTION_DEBUG_DERIVERS = [
+    "balanceReads",
+    "storageReads",
+    "nonceReads",
+    "fourByteCounts",
+]
+EXECUTION_TRACE_DERIVERS = [
+    "traces",
+    "contracts",
+    "nativeTransfers",
+    "addressAppearances",
+    "balanceDiffs",
+    "storageDiffs",
+    "nonceDiffs",
+]
+EXECUTION_DERIVERS_BY_EL_TYPE = {
+    constants.EL_TYPE.geth: EXECUTION_ETH_DERIVERS + EXECUTION_DEBUG_DERIVERS,
+    constants.EL_TYPE.reth: EXECUTION_ETH_DERIVERS
+    + EXECUTION_DEBUG_DERIVERS
+    + EXECUTION_TRACE_DERIVERS,
+    constants.EL_TYPE.erigon: EXECUTION_ETH_DERIVERS
+    + EXECUTION_DEBUG_DERIVERS
+    + EXECUTION_TRACE_DERIVERS,
+    constants.EL_TYPE.nethermind: EXECUTION_ETH_DERIVERS + EXECUTION_TRACE_DERIVERS,
+    constants.EL_TYPE.besu: EXECUTION_ETH_DERIVERS + EXECUTION_TRACE_DERIVERS,
+}
+
 
 def launch(
     plan,
@@ -88,7 +122,7 @@ def launch(
     add_xatu_service(
         plan,
         SERVER_SERVICE_NAME,
-        xatu_params,
+        xatu_params.image,
         {
             "MetricsPort": METRICS_PORT_NUMBER,
             "ClickHouseDSN": dsn,
@@ -124,20 +158,31 @@ def launch_cannon(
     xatu,
     xatu_params,
     network_params,
-    beacon_http_url,
+    participant,
     global_node_selectors,
     global_tolerations,
 ):
+    template_data = {
+        "MetricsPort": METRICS_PORT_NUMBER,
+        "ClickHouseDSN": xatu.dsn,
+        "NetworkName": network_params.network,
+        "BeaconNodeAddress": participant.cl_context.beacon_http_url,
+    }
+    image = xatu_params.image
+    if xatu_params.cannon_el_enabled and participant.el_context != None:
+        template_data["ExecutionNodeAddress"] = "http://{0}:{1}".format(
+            participant.el_context.dns_name, participant.el_context.rpc_port_num
+        )
+        template_data["ExecutionDerivers"] = EXECUTION_DERIVERS_BY_EL_TYPE.get(
+            participant.el_type, EXECUTION_ETH_DERIVERS
+        )
+        image = xatu_params.cannon_el_image
+
     add_xatu_service(
         plan,
         CANNON_SERVICE_NAME,
-        xatu_params,
-        {
-            "MetricsPort": METRICS_PORT_NUMBER,
-            "ClickHouseDSN": xatu.dsn,
-            "NetworkName": network_params.network,
-            "BeaconNodeAddress": beacon_http_url,
-        },
+        image,
+        template_data,
         {},
         {},
         global_node_selectors,
@@ -165,7 +210,7 @@ def get_metrics_jobs(xatu_params):
 def add_xatu_service(
     plan,
     service_name,
-    xatu_params,
+    image,
     template_data,
     ports,
     public_ports,
@@ -193,7 +238,7 @@ def add_xatu_service(
     plan.add_service(
         service_name,
         ServiceConfig(
-            image=xatu_params.image,
+            image=image,
             ports=ports,
             public_ports=public_ports,
             files={CONFIG_MOUNT_DIRPATH: config},

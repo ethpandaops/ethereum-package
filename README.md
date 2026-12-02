@@ -1719,6 +1719,16 @@ xatu_params:
   clickhouse_image: clickhouse/clickhouse-server:26.3
   # Run a Xatu cannon against the first participant's beacon node
   cannon_enabled: true
+  # Also derive canonical_execution_* data from that participant's execution
+  # client with cryo. Which datasets run depends on the RPC namespaces the client
+  # serves: eth_* (blocks, transactions, logs, token transfers) for every client,
+  # debug_* state reads and 4byte counts on geth, reth and erigon, and trace_*
+  # (traces, contracts, native transfers, state diffs) on reth, erigon,
+  # nethermind and besu.
+  cannon_el_enabled: true
+  # The image to use for the cannon when cannon_el_enabled is set; it needs cryo
+  # (amd64 only)
+  cannon_el_image: ethpandaops/xatu:cryo-latest
 
 # Nginx params
 # Nginx public port to port forward to local machine

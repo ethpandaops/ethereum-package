@@ -1452,7 +1452,7 @@ def run(plan, args={}):
                     xatu,
                     args_with_right_defaults.xatu_params,
                     network_params,
-                    [c for c in all_cl_contexts if c != None][0].beacon_http_url,
+                    [p for p in all_participants if p.cl_context != None][0],
                     global_node_selectors,
                     global_tolerations,
                 )

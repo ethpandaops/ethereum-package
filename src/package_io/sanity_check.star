@@ -395,6 +395,8 @@ SUBCATEGORY_PARAMS = {
         "image",
         "clickhouse_image",
         "cannon_enabled",
+        "cannon_el_enabled",
+        "cannon_el_image",
     ],
     "snooper_params": [
         "enabled",
