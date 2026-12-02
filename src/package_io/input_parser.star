@@ -15,7 +15,7 @@ DEFAULT_EL_IMAGES = {
     "ethereumjs": "ethpandaops/ethereumjs:master",
     "nimbus": "statusim/nimbus-eth1:master",
     "ethrex": "ethpandaops/ethrex:main",
-    "xone": "docker.io/xonesh/xone@sha256:11749b5f921f525ccea2a27e3bac66322583c08c686baba2e3f8b73fc046aebb",
+    "xone": "docker.io/xonesh/xone@sha256:ee8354a837a837702cb6f9fdd8792ff96e80cd914f517b6aea6d9580453f38d5",
 }
 
 DEFAULT_CL_IMAGES = {
