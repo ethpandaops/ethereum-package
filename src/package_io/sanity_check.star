@@ -493,6 +493,7 @@ SUBCATEGORY_PARAMS = {
         "image",
         "el_image",
         "partition",
+        "worker",
     ],
 }
 

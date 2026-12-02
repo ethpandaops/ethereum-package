@@ -2132,6 +2132,9 @@ def get_default_fast_forward_params():
         "image": "ghcr.io/ethpandaops/timeskip:latest",
         "el_image": "ghcr.io/paradigmxyz/reth:latest",
         "partition": None,
+        # Phase 0 of timeskip as a service: generate with `timeskip serve` workers and feed, publish and hand
+        # over with timeskip's feed-engine, replay-beacon and interchange merge instead of the scripts.
+        "worker": False,
     }
 
 
@@ -2140,6 +2143,7 @@ FAST_FORWARD_MIN_CHECKPOINT_EPOCH = 2
 # How beacon nodes get the generated history: start from its last finalized checkpoint, or import every block.
 FAST_FORWARD_HISTORIES = ("checkpoint", "full")
 FAST_FORWARD_CHECKPOINT_SYNC_URL = "http://ff-checkpoint:5052"
+FAST_FORWARD_WORKER_CHECKPOINT_SYNC_URL = "http://ff-worker:5052"
 
 # The checkpoint path needs a finalized checkpoint after genesis, which first exists at the start of epoch 3.
 FAST_FORWARD_MIN_CHECKPOINT_END_EPOCH = 3
@@ -2203,6 +2207,7 @@ def fast_forward_disabled(fast_forward):
         until_name=None,
         history=None,
         checkpoint_sync_url=None,
+        worker=False,
         image=fast_forward["image"],
         el_image=fast_forward["el_image"],
         partition=None,
@@ -2368,9 +2373,14 @@ def resolve_fast_forward(fast_forward, network_params):
         slots_before=None,
         until_name=until_name,
         history=history,
-        checkpoint_sync_url=FAST_FORWARD_CHECKPOINT_SYNC_URL
+        checkpoint_sync_url=(
+            FAST_FORWARD_WORKER_CHECKPOINT_SYNC_URL
+            if fast_forward["worker"]
+            else FAST_FORWARD_CHECKPOINT_SYNC_URL
+        )
         if history == "checkpoint"
         else None,
+        worker=fast_forward["worker"],
         image=fast_forward["image"],
         el_image=fast_forward["el_image"],
         partition=resolve_partition(
@@ -2483,9 +2493,14 @@ def resolve_activating(
         slots_before=slots_before,
         until_name=until_name,
         history=history,
-        checkpoint_sync_url=FAST_FORWARD_CHECKPOINT_SYNC_URL
+        checkpoint_sync_url=(
+            FAST_FORWARD_WORKER_CHECKPOINT_SYNC_URL
+            if fast_forward["worker"]
+            else FAST_FORWARD_CHECKPOINT_SYNC_URL
+        )
         if history == "checkpoint"
         else None,
+        worker=fast_forward["worker"],
         image=fast_forward["image"],
         el_image=fast_forward["el_image"],
         partition=None,
