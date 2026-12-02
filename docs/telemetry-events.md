@@ -23,37 +23,47 @@ additional_services:
 
 The beacon node, and the validator client if it takes the flag, get `--telemetry-events`, the `OTEL_EXPORTER_OTLP_LOGS_*` settings, `eth.node.id=<index>-<cl_type>-<el_type>` and `OTEL_SERVICE_NAME=<kurtosis service name>`. Your own values in `cl_extra_env_vars` / `vc_extra_env_vars` win.
 
-To check against your own branch of the registry:
+## Checking a different spec version
+
+Weaver checks against the registry in `weaver_params.registry`, a git URL with `@<branch, tag or commit>` and the registry folder in `[...]`. The default is pinned to a commit. To test a client that implements newer events, point it at that version of the spec and enable the families the client supports:
 
 ```yaml
+participants:
+  - cl_type: lighthouse
+    cl_image: <image with pq and cl events>
+    vc_image: <image with pq and cl events>
+    telemetry_events: [pq, cl]
+    telemetry_receiver: weaver
+additional_services:
+  - weaver
 weaver_params:
-  registry: "https://github.com/<you>/pq-measurement-spec.git@my-branch[registry]"
+  registry: "https://github.com/ethDreamer/pq-measurement-spec.git@main[registry]"
 ```
+
+A fork or an unmerged branch works the same way: `https://github.com/<you>/pq-measurement-spec.git@<branch>[registry]`. A branch is resolved when the `weaver` service starts. `telemetry_summary` below takes its rows from that registry, so new events show up without changing it. A client that doesn't support a family in `telemetry_events` exits at startup.
 
 [`.github/tests/examples/telemetry-events.yaml`](../.github/tests/examples/telemetry-events.yaml) runs Lighthouse and Prysm against Weaver.
 
 ## Reading the results
 
-`telemetry_summary <enclave>` shows how many of each event every opted-in service sent to Weaver. A `-` is an event that service never sent:
+`telemetry_summary <enclave>` shows how many of each event every opted-in service sent to Weaver. The rows are the events of the opted-in families in the registry the `weaver` service checks against, resolved inside that service. A `-` is an event that service never sent:
 
 ```bash
 telemetry_summary() {
   local enclave=${1:-telemetry}
-  local expected
+  local expected registry events
   expected=$(kurtosis enclave inspect "$enclave" | awk '$2 ~ /^(cl|vc)-/ {print $2}' | while read -r service; do
     kurtosis service inspect "$enclave" "$service" -o json | jq -c --arg service "$service" '
       select(.env_vars.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT // "" | startswith("http://weaver:"))
       | {service: $service, families: ([(.entrypoint, .cmd) | tostring | scan("--telemetry-events=([a-z,]+)")[0]][0] // "pq" | split(","))}'
   done | jq -s .)
-  kurtosis service logs -a "$enclave" weaver | grep -o '{.*' | jq -rs --argjson expected "$expected" '
+  registry=$(kurtosis service inspect "$enclave" weaver -o json | jq -r '.cmd | tostring | [scan("--registry '"'"'([^'"'"']+)'"'"'")[0]][0]')
+  events=$(kurtosis service exec "$enclave" weaver \
+    "/weaver/weaver registry resolve --quiet -r '$registry' -f json -o /tmp/registry.json >/dev/null 2>&1; cat /tmp/registry.json" 2>/dev/null \
+    | jq -c '[.groups[] | select(.type == "event") | .name]')
+  kurtosis service logs -a "$enclave" weaver | grep -o '{.*' | jq -rs --argjson expected "$expected" --argjson registry "$events" '
     def violations: [.. | objects | select(.level? == "violation")] | length;
-    {
-      pq: ["pq.context", "pq.aggregate_received", "pq.aggregate_processed", "pq.aggregate_published",
-           "pq.validation_batch", "pq.operation_admitted", "pq.operation_completed",
-           "pq.duty_scheduled", "pq.duty_completed", "pq.aggregate_traffic"],
-      cl: ["eth.cl.context", "eth.cl.object_published", "eth.cl.object_received", "eth.cl.object_processed"]
-    } as $registry
-    | (reduce .[] as $l ({};
+    (reduce .[] as $l ({};
         if $l.resource then
           .cur = ([$l.resource.attributes[] | select(.name == "service.name") | .value][0] // "?")
           | .[.cur].violations += ($l | violations)
@@ -61,10 +71,11 @@ telemetry_summary() {
           .[.cur].events[$l.log.event_name] += 1
           | .[.cur].violations += ($l | violations)
         else . end) | del(.cur)) as $seen
+    | ($expected | map(.families[]) | unique) as $families
+    | ($registry | map(select((split(".") | if .[0] == "eth" then .[1] else .[0] end) as $f | $families | index($f)))) as $listed
+    | ($listed + (([$seen[].events // {} | keys[]] | unique) - $listed)) as $rows
     | ($expected | map(.service)) as $expected_services
     | ($expected_services + (($seen | keys) - $expected_services)) as $columns
-    | ([$registry[($expected | map(.families[]) | unique | if . == [] then ["pq"] else . end)[]][]]) as $listed
-    | ($listed + (([$seen[].events // {} | keys[]] | unique) - $listed)) as $rows
     | (["EVENT"] + $columns),
       ($rows[] as $event | [$event] + [$columns[] | ($seen[.].events[$event] // 0) | if . == 0 then "-" else tostring end]),
       (["VIOLATIONS"] + [$columns[] | ($seen[.].violations // 0) | tostring])
@@ -74,16 +85,16 @@ telemetry_summary() {
 
 ```text
 EVENT                   cl-1-lighthouse-geth  cl-2-prysm-geth  cl-3-lighthouse-geth  vc-1-geth-lighthouse  vc-3-geth-lighthouse
-pq.context              1                     1                1                     1                     -
-pq.aggregate_received   9                     6                13                    -                     -
 pq.aggregate_processed  9                     6                13                    -                     -
 pq.aggregate_published  5                     8                1                     -                     -
-pq.validation_batch     -                     -                -                     -                     -
+pq.aggregate_received   9                     6                13                    -                     -
+pq.aggregate_traffic    307                   183              301                   -                     -
+pq.context              1                     1                1                     1                     -
+pq.duty_completed       24                    23               14                    1                     -
+pq.duty_scheduled       23                    83               1                     92                    -
 pq.operation_admitted   14                    11               12                    -                     -
 pq.operation_completed  14                    11               12                    -                     -
-pq.duty_scheduled       23                    83               1                     92                    -
-pq.duty_completed       24                    23               14                    1                     -
-pq.aggregate_traffic    307                   183              301                   -                     -
+pq.validation_batch     -                     -                -                     -                     -
 VIOLATIONS              0                     0                0                     0                     0
 ```
 
