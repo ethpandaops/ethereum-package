@@ -5,6 +5,7 @@ el_admin_node_info = import_module("../el_admin_node_info.star")
 el_shared = import_module("../el_shared.star")
 node_metrics = import_module("../../node_metrics_info.star")
 constants = import_module("../../package_io/constants.star")
+state_actor = import_module("../../state_actor/state_actor.star")
 mev_rs_builder = import_module("../../mev/mev-rs/mev_builder/mev_builder_launcher.star")
 lighthouse = import_module("../../cl/lighthouse/lighthouse_launcher.star")
 flashbots_rbuilder = import_module(
@@ -206,6 +207,18 @@ def get_config(
             constants.EL_TYPE.reth,
         )
 
+    state_actor_cmd = ""
+    if launcher.el_cl_genesis_data.state_actor != None:
+        state_actor_cmd = state_actor.mount_el_data(
+            files,
+            launcher.el_cl_genesis_data.state_actor,
+            constants.EL_TYPE.reth,
+            EXECUTION_DATA_DIRPATH_ON_CLIENT_CONTAINER,
+        )
+        # Trust the database's genesis state instead of recomputing it from
+        # genesis.json's alloc
+        cmd.append("--debug.skip-genesis-validation")
+
     # Add extra mounts - automatically handle file uploads
     processed_mounts = shared_utils.process_extra_mounts(
         plan, participant.el_extra_mounts, extra_files_artifacts
@@ -278,7 +291,12 @@ def get_config(
     }
 
     el_shared.apply_el_binary_override(
-        config_args, el_binary_artifact, "/usr/local/bin/reth", "reth", cmd
+        config_args,
+        el_binary_artifact,
+        "/usr/local/bin/reth",
+        "reth",
+        cmd,
+        pre_cmd=state_actor_cmd,
     )
 
     el_shared.apply_resource_limits(config_args, participant)

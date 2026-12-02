@@ -100,6 +100,7 @@ ATTR_TO_BE_SKIPPED_AT_ROOT = (
     "zkboost_params",
     "buildoor_params",
     "ethereum_genesis_generator_params",
+    "state_actor_params",
     "trueblocks_params",
 )
 
@@ -230,6 +231,13 @@ def input_parser(plan, input_args):
             for sub_attr in input_args["ethereum_genesis_generator_params"]:
                 sub_value = input_args["ethereum_genesis_generator_params"][sub_attr]
                 result["ethereum_genesis_generator_params"][sub_attr] = sub_value
+        elif attr == "state_actor_params":
+            for sub_attr in input_args["state_actor_params"]:
+                sub_value = input_args["state_actor_params"][sub_attr]
+                if sub_attr == "images":
+                    result["state_actor_params"]["images"].update(sub_value)
+                else:
+                    result["state_actor_params"][sub_attr] = sub_value
         elif attr == "checkpointz_params":
             for sub_attr in input_args["checkpointz_params"]:
                 sub_value = input_args["checkpointz_params"][sub_attr]
@@ -602,6 +610,38 @@ def input_parser(plan, input_args):
                     entry["epoch"],
                     result["network_params"]["gloas_fork_epoch"],
                 )
+            )
+
+    state_actor_params = result["state_actor_params"]
+    if state_actor_params["target_size"] != "" or state_actor_params["spec"].get(
+        "entities"
+    ):
+        if result["network_params"]["network"] != constants.NETWORK_NAME.kurtosis:
+            fail("state_actor_params is only supported on the kurtosis network")
+        for participant in result["participants"]:
+            if participant["el_type"] not in state_actor_params["images"]:
+                fail(
+                    "state_actor_params does not support el_type {0}: state-actor writes databases for {1}".format(
+                        participant["el_type"],
+                        sorted(state_actor_params["images"].keys()),
+                    )
+                )
+            if (
+                participant["el_type"] == constants.EL_TYPE.besu
+                and participant["el_storage_type"] == "archive"
+            ):
+                fail(
+                    "state_actor_params does not support besu with el_storage_type archive: state-actor writes Bonsai, not Forest"
+                )
+        # state-actor writes a Prague, Osaka or Amsterdam genesis block; later
+        # forks are scheduled through the chain config.
+        if result["network_params"]["electra_fork_epoch"] != 0:
+            fail(
+                "state_actor_params requires electra_fork_epoch 0, since state-actor writes a Prague, Osaka or Amsterdam genesis"
+            )
+        if result["network_params"]["heze_fork_epoch"] == 0:
+            fail(
+                "state_actor_params cannot start the chain at heze_fork_epoch: state-actor writes a Prague, Osaka or Amsterdam genesis, so schedule the fork at a later epoch"
             )
 
     if result["network_params"]["fulu_fork_epoch"] != constants.FAR_FUTURE_EPOCH:
@@ -1208,6 +1248,13 @@ def input_parser(plan, input_args):
         ethereum_genesis_generator_params=struct(
             image=result["ethereum_genesis_generator_params"]["image"],
             extra_env=result["ethereum_genesis_generator_params"]["extra_env"],
+        ),
+        state_actor_params=struct(
+            images=result["state_actor_params"]["images"],
+            target_size=result["state_actor_params"]["target_size"],
+            spec=result["state_actor_params"]["spec"],
+            seed=result["state_actor_params"]["seed"],
+            extra_args=result["state_actor_params"]["extra_args"],
         ),
         port_publisher=struct(
             nat_exit_ip=result["port_publisher"]["nat_exit_ip"],
@@ -1818,6 +1865,7 @@ def default_input_args(input_args):
         "checkpoint_sync_enabled": checkpoint_sync_enabled,
         "checkpoint_sync_url": "",
         "ethereum_genesis_generator_params": get_default_ethereum_genesis_generator_params(),
+        "state_actor_params": get_default_state_actor_params(),
         "port_publisher": {
             "nat_exit_ip": constants.PRIVATE_IP_ADDRESS_PLACEHOLDER,
             "public_port_start": None,
@@ -2891,6 +2939,20 @@ def get_default_ethereum_genesis_generator_params():
     return {
         "image": constants.DEFAULT_ETHEREUM_GENESIS_GENERATOR_IMAGE,
         "extra_env": {},
+    }
+
+
+def get_default_state_actor_params():
+    return {
+        # state-actor image per EL type
+        "images": dict(constants.DEFAULT_STATE_ACTOR_IMAGES),
+        # Database size budget for synthetic state, such as "10GB". State
+        # actor is used when this or spec is set.
+        "target_size": "",
+        # state-actor --spec entities, such as {"entities": [...]}
+        "spec": {},
+        "seed": 1,
+        "extra_args": [],
     }
 
 

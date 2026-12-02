@@ -119,6 +119,10 @@ DEFAULT_BOOTNODOOR_IMAGE = "ethpandaops/bootnodoor:latest"
 DEFAULT_ETHEREUM_GENESIS_GENERATOR_IMAGE = (
     "ethpandaops/ethereum-genesis-generator:6.2.10"
 )
+DEFAULT_STATE_ACTOR_IMAGES = {
+    el_type: "ghcr.io/ethereum/state-actor-{0}:main".format(el_type)
+    for el_type in ["geth", "reth", "besu", "nethermind", "ethrex", "erigon", "nimbus"]
+}
 DEFAULT_YQ_IMAGE = "linuxserver/yq"
 DEFAULT_FLASHBOTS_RELAY_IMAGE = "ethpandaops/mev-boost-relay:main"
 DEFAULT_FLASHBOTS_BUILDER_IMAGE = "ethpandaops/reth-rbuilder:develop"

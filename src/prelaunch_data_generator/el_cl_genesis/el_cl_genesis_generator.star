@@ -4,6 +4,7 @@ input_parser = import_module("../../package_io/input_parser.star")
 el_cl_genesis_data = import_module("./el_cl_genesis_data.star")
 
 constants = import_module("../../package_io/constants.star")
+state_actor = import_module("../../state_actor/state_actor.star")
 
 GENESIS_VALUES_PATH = "/opt"
 GENESIS_VALUES_FILENAME = "values.env"
@@ -21,6 +22,8 @@ def generate_el_cl_genesis_data(
     network_params,
     total_num_validator_keys_to_preregister,
     latest_block,
+    state_actor_params,
+    el_types,
     frames_enabled=False,
     global_tolerations=[],
     global_node_selectors={},
@@ -32,6 +35,7 @@ def generate_el_cl_genesis_data(
         files[SHADOWFORK_FILEPATH] = latest_block
         shadowfork_file = SHADOWFORK_FILEPATH + "/latest_block.json"
 
+    use_state_actor = state_actor.enabled(state_actor_params)
     template_data = new_env_file_for_el_cl_genesis_data(
         genesis_unix_timestamp,
         total_num_validator_keys_to_preregister,
@@ -39,6 +43,9 @@ def generate_el_cl_genesis_data(
         network_params,
         genesis_generator_params.extra_env,
         frames_enabled,
+        # The CL genesis builds on the genesis block state-actor wrote, which
+        # the generator takes the same way as a shadowfork's base block.
+        state_actor.GENESIS_BLOCK_FILEPATH if use_state_actor else "",
     )
     genesis_generation_template = shared_utils.new_template_and_data(
         genesis_generation_config_yml_template, template_data
@@ -69,10 +76,28 @@ def generate_el_cl_genesis_data(
 
     files[GENESIS_VALUES_PATH] = genesis_generation_config_artifact_name
 
+    if use_state_actor:
+        state_actor_output = state_actor.generate(
+            plan,
+            image,
+            files,
+            state_actor_params,
+            network_params,
+            tolerations,
+            global_node_selectors,
+        )
+        files[state_actor.GENESIS_BLOCK_DIRPATH] = state_actor_output.genesis_block
+
+    genesis_cmd = "cp /opt/values.env /config/values.env && ./entrypoint.sh all"
+    if use_state_actor:
+        genesis_cmd += " && " + state_actor.align_genesis_json_cmd(
+            "/data/metadata/genesis.json"
+        )
     genesis = plan.run_sh(
         name="run-generate-genesis",
         description="Creating genesis",
-        run="cp /opt/values.env /config/values.env && ./entrypoint.sh all && mkdir /network-configs && mv /data/metadata/* /network-configs/ && mv /data/parsed /network-configs/parsed",
+        run=genesis_cmd
+        + " && mkdir /network-configs && mv /data/metadata/* /network-configs/ && mv /data/parsed /network-configs/parsed",
         image=image,
         files=files,
         store=[
@@ -119,11 +144,26 @@ def generate_el_cl_genesis_data(
         shadowfork_block_height = block_height_result.output
         plan.print("Shadowfork block height: {0}".format(shadowfork_block_height))
 
+    state_actor_data = None
+    if use_state_actor:
+        state_actor_data = state_actor.new_el_boot_data(
+            plan,
+            image,
+            state_actor_output,
+            state_actor_params,
+            network_params,
+            genesis.files_artifacts[0],
+            el_types,
+            tolerations,
+            global_node_selectors,
+        )
+
     result = el_cl_genesis_data.new_el_cl_genesis_data(
         genesis.files_artifacts[0],
         genesis_validators_root.output,
         osaka_time.output,
         shadowfork_block_height,
+        state_actor_data,
     )
 
     return result
@@ -136,6 +176,7 @@ def new_env_file_for_el_cl_genesis_data(
     network_params,
     extra_env,
     frames_enabled=False,
+    el_genesis_block_file="",
 ):
     extra_env_safe = {}
     for k, v in extra_env.items():
@@ -178,7 +219,7 @@ def new_env_file_for_el_cl_genesis_data(
         "FuluForkVersion": constants.FULU_FORK_VERSION,
         "GloasForkVersion": constants.GLOAS_FORK_VERSION,
         "HezeForkVersion": constants.HEZE_FORK_VERSION,
-        "ShadowForkFile": shadowfork_file,
+        "ShadowForkFile": shadowfork_file or el_genesis_block_file,
         "AdditionalValidatorMnemonics": get_additional_mnemonics_json(network_params),
         "MinValidatorWithdrawabilityDelay": network_params.min_validator_withdrawability_delay,
         "MinBuilderWithdrawabilityDelay": network_params.min_builder_withdrawability_delay,

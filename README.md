@@ -1861,6 +1861,29 @@ ethereum_genesis_generator_params:
   # Pass custom environment variables to the genesis generator (e.g. MY_VAR: my_value)
   extra_env: {}
 
+# Pre-populate the EL databases with state-actor (https://github.com/ethereum/state-actor)
+# Used when target_size or spec is set. See "Pre-populated state with state-actor" below.
+state_actor_params:
+  # state-actor image per EL type, merged over these defaults. Supported EL types:
+  # geth, reth, besu, nethermind, ethrex, erigon, nimbus
+  images:
+    geth: ghcr.io/ethereum/state-actor-geth:main
+    reth: ghcr.io/ethereum/state-actor-reth:main
+    besu: ghcr.io/ethereum/state-actor-besu:main
+    nethermind: ghcr.io/ethereum/state-actor-nethermind:main
+    ethrex: ghcr.io/ethereum/state-actor-ethrex:main
+    erigon: ghcr.io/ethereum/state-actor-erigon:main
+    nimbus: ghcr.io/ethereum/state-actor-nimbus:main
+  # Size budget for synthetic mainnet-shaped state, such as 10GB
+  target_size: ""
+  # Entities to add, in state-actor's --spec format, such as
+  # {entities: [{kind: eoa, address: "0x...", balance: "1000"}]}
+  spec: {}
+  # Seed for the synthetic state
+  seed: 1
+  # Extra state-actor flags, such as ["--storage-model=mainnet"]
+  extra_args: []
+
 # Configuration for public ports and NAT exit IP addresses
 port_publisher:
   # Global NAT exit IP address for all services (optional)
@@ -2355,6 +2378,45 @@ Here's a table of where the keys are used
 | 12            | l2_contracts        | ✅                |                 | Contract deployer address  |
 | 13            | spamoor             | ✅                |                 | Spams transactions         |
 | 14            | rakoon              | ✅                |                 | Protocol fuzzing           |
+
+## Pre-populated state with state-actor
+
+[state-actor](https://github.com/ethereum/state-actor) writes an EL client's database directly, so a devnet can start with gigabytes of mainnet-shaped state without importing a huge genesis `alloc`. Set `state_actor_params.target_size`, `state_actor_params.spec`, or both:
+
+```yaml
+participants:
+  - el_type: geth
+    cl_type: lighthouse
+  - el_type: nethermind
+    cl_type: teku
+  - el_type: besu
+    cl_type: prysm
+network_params:
+  genesis_delay: 1800 # leave time to generate every node's database
+  gloas_fork_epoch: 2
+state_actor_params:
+  target_size: 10GB
+```
+
+The genesis fork follows `network_params`: an Amsterdam genesis when `gloas_fork_epoch` is 0, otherwise Osaka when `fulu_fork_epoch` is 0, otherwise Prague. Forks after genesis, such as Glamsterdam at `gloas_fork_epoch: 2` above, activate on schedule. An Amsterdam genesis needs state-actor images with `--fork=amsterdam` support ([ethereum/state-actor#154](https://github.com/ethereum/state-actor/pull/154)).
+
+How it works:
+
+1. The genesis generator writes the EL `genesis.json`. Its `alloc` (prefunded accounts, well-known and preloaded contracts) becomes state-actor spec entities, followed by the entities in `state_actor_params.spec`.
+2. state-actor computes the genesis state root once, with the network's chain ID, genesis timestamp, and gas limit. The CL genesis is built on the genesis block state-actor writes.
+3. Before the ELs start, a `state-actor-<el service>` service per node writes that node's database straight into its persistent datadir and checks that it holds the same state root. EL datadirs are always persistent with state-actor, and a restarted node keeps its database.
+4. Each EL boots from its database. The network's chain config replaces the one state-actor stored, so BPO and later forks such as Glamsterdam follow `network_params`.
+
+Supported EL clients: `geth`, `reth`, `besu`, `nethermind`, `ethrex`, `erigon`, and `nimbus`. Each needs its own `state_actor_params.images` entry. `ethereumjs` is not supported.
+
+Limitations:
+
+- Only the `kurtosis` network is supported.
+- state-actor writes a Prague, Osaka or Amsterdam genesis: `electra_fork_epoch` must be 0, and Heze must be scheduled after genesis.
+- state-actor specs cannot set storage, so genesis storage outside the system contracts state-actor writes itself is dropped with a warning. Before an Amsterdam genesis, that is the pre-Gloas inhibitor slot of the EIP-8282 exit contract.
+- The genesis time is fixed before the databases are generated, so raise `genesis_delay` to cover generating the largest one. Every node needs disk for its own copy of the state.
+- `besu` with `el_storage_type: archive` is not supported, since state-actor writes Bonsai storage.
+- `reth` derives its fork ID from the genesis hash of `genesis.json`'s `alloc`, not of its database, so it follows the chain through its CL but cannot peer with other ELs.
 
 ## Developing On This Package
 
