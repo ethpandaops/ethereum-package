@@ -73,6 +73,9 @@ services:
         atSlotTimes:
           - 4s
           - 12s
+      validatorRegistrations:
+        enabled: true
+        targetSweepDuration: 10m
       relays:
 {{- range .Relays }}
         - name: "{{ .Name }}"
