@@ -480,7 +480,8 @@ participants:
 
     # fast_forward.runs only: the run this participant's nodes follow; empty for the first (finalizing) run. Its
     # services carry the label ethereum-package.ff-run. A participant on the second run cannot be the first
-    # participant; its EL stays peerless for the whole test, its beacon node is cut off from the first run's by a
+    # participant; its EL has no devp2p peers (discovery off, no boot nodes) until the deep-reorg playbook adds the first
+    # run's ELs as peers after its local reorg, its beacon node is cut off from the first run's by a
     # disruptoor cl_p2p partition until the deep-reorg playbook clears it, Lighthouse gets
     # --disable-optimistic-finalized-sync and --execution-timeout-multiplier=10 (a flag you set in cl_extra_params
     # or el_extra_params wins), and its validator client starts once its own beacon node follows the first run.

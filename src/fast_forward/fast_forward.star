@@ -872,7 +872,7 @@ def disruptoor_url(fast_forward):
 
 # Keeps the second run's beacon nodes off the first run's with a disruptoor cl_p2p partition between the runs' beacon
 # nodes, applied once they exist and before any history is published. The second run's ELs stay peerless through
-# their own flags. Launches disruptoor unless fast_forward.disruptoor_url names one, e.g. on rootless Docker, where
+# their own flags (no discovery, no boot nodes) until the deep-reorg playbook peers them after their local reorg. Launches disruptoor unless fast_forward.disruptoor_url names one, e.g. on rootless Docker, where
 # Kurtosis can't hand a service the user's Docker socket.
 def isolate_runs(plan, fast_forward, disruptoor_image):
     if fast_forward.disruptoor_url == None:

@@ -2561,18 +2561,17 @@ def resolve_activating(
     )
 
 
-# Flags that keep a B execution client peerless for the whole run, so it can only follow its beacon node. The P2P
-# listener stays up (Kurtosis waits for the port); with no boot nodes and no discovery, nothing dials it.
+# Flags that keep a B execution client peerless: with these and the launchers' own discv4 flags its discovery is off,
+# and it has no boot nodes, so nothing dials it and it dials no one. Peer limits stay at their defaults, so the
+# deep-reorg playbook can give it devp2p peers with admin_addPeer once its local reorg is done; until then it can only
+# follow its beacon node.
 FF_B_EL_ISOLATION = {
-    constants.EL_TYPE.geth: ["--maxpeers=0", "--discovery.v5=false"],
-    constants.EL_TYPE.ethrex: ["--p2p.target-peers=0", "--p2p.discv5=false"],
-    constants.EL_TYPE.reth: ["--max-outbound-peers=0", "--max-inbound-peers=0"],
-    constants.EL_TYPE.besu: ["--max-peers=0", "--discovery-enabled=false"],
-    constants.EL_TYPE.erigon: ["--maxpeers=0", "--discovery.v5=false"],
-    constants.EL_TYPE.nethermind: [
-        "--Network.MaxActivePeers=0",
-        "--Init.DiscoveryEnabled=false",
-    ],
+    constants.EL_TYPE.geth: ["--discovery.v5=false"],
+    constants.EL_TYPE.ethrex: ["--p2p.discv5=false"],
+    constants.EL_TYPE.reth: ["--disable-discv5-discovery"],
+    constants.EL_TYPE.besu: ["--discovery-enabled=false"],
+    constants.EL_TYPE.erigon: ["--discovery.v5=false"],
+    constants.EL_TYPE.nethermind: ["--Init.DiscoveryEnabled=false"],
 }
 
 # Per-client defaults for the second run's beacon nodes, separate from their isolation (a disruptoor partition):
