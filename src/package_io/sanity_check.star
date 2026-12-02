@@ -397,6 +397,9 @@ SUBCATEGORY_PARAMS = {
         "cannon_enabled",
         "cannon_el_enabled",
         "cannon_el_image",
+        "mimicry_enabled",
+        "discovery_enabled",
+        "relay_monitor_enabled",
     ],
     "snooper_params": [
         "enabled",

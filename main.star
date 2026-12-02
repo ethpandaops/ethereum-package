@@ -538,9 +538,7 @@ def run(plan, args={}):
             args_with_right_defaults.port_publisher,
             args_with_right_defaults.additional_services.index("xatu"),
         )
-        prometheus_additional_metrics_jobs.extend(
-            xatu_launcher.get_metrics_jobs(args_with_right_defaults.xatu_params)
-        )
+        prometheus_additional_metrics_jobs.extend(xatu_launcher.get_metrics_jobs())
 
     plan.print(
         "Launching participant network with {0} participants and the following network params {1}".format(
@@ -1445,17 +1443,19 @@ def run(plan, args={}):
             # if discovery succeeded, the per-client OTLP env vars are already wired.
             plan.print("OTel tracing wired to engine collector")
         elif additional_service == "xatu":
-            if args_with_right_defaults.xatu_params.cannon_enabled:
-                plan.print("Launching xatu cannon")
-                xatu_launcher.launch_cannon(
-                    plan,
-                    xatu,
-                    args_with_right_defaults.xatu_params,
-                    network_params,
-                    [p for p in all_participants if p.cl_context != None][0],
-                    global_node_selectors,
-                    global_tolerations,
-                )
+            plan.print("Launching xatu collector")
+            xatu_launcher.launch_collector(
+                plan,
+                xatu,
+                args_with_right_defaults.xatu_params,
+                network_params,
+                network_id,
+                all_participants,
+                mev_endpoints,
+                mev_endpoint_names,
+                global_node_selectors,
+                global_tolerations,
+            )
         else:
             fail("Invalid additional service %s" % (additional_service))
     if launch_prometheus_grafana:

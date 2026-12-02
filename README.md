@@ -1708,9 +1708,11 @@ xatu_sentry_params:
 # Xatu params, used by the xatu additional service.
 # It runs a single-node ClickHouse (xatu-clickhouse) with the same schema as the
 # production Xatu clusters, a Xatu server (xatu-server) that every participant's
-# Xatu Sentry sends to, and a Xatu cannon (xatu-cannon) that derives canonical
-# data from the first participant's beacon node. Data lands in the ClickHouse
-# database named after network_params.network (`kurtosis` by default), e.g.
+# Xatu Sentry sends to, and a Xatu collector (xatu-collector) that runs a cannon
+# on the first participant, mimicry against every execution client, discovery
+# seeded with every participant's ENR, and a relay monitor on the MEV relays.
+# Data lands in the ClickHouse database named after network_params.network
+# (`kurtosis` by default), e.g.
 #   SELECT * FROM `kurtosis`.beacon_api_eth_v1_events_head WHERE meta_network_name = 'kurtosis'
 xatu_params:
   # The image to use for the Xatu server and cannon
@@ -1729,6 +1731,13 @@ xatu_params:
   # The image to use for the cannon when cannon_el_enabled is set; it needs cryo
   # (amd64 only)
   cannon_el_image: ethpandaops/xatu:cryo-latest
+  # Capture mempool transactions over devp2p from every execution client
+  mimicry_enabled: true
+  # Crawl the network with discv4/discv5 and record node statuses
+  discovery_enabled: true
+  # Record relay bids, delivered payloads and validator registrations when MEV
+  # relays are launched or configured (mock and buildoor serve no relay data API)
+  relay_monitor_enabled: true
 
 # Nginx params
 # Nginx public port to port forward to local machine

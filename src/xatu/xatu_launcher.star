@@ -4,7 +4,7 @@ constants = import_module("../package_io/constants.star")
 
 CLICKHOUSE_SERVICE_NAME = "xatu-clickhouse"
 SERVER_SERVICE_NAME = "xatu-server"
-CANNON_SERVICE_NAME = "xatu-cannon"
+COLLECTOR_SERVICE_NAME = "xatu-collector"
 
 CLICKHOUSE_HTTP_PORT_ID = "http"
 CLICKHOUSE_HTTP_PORT_NUMBER = 8123
@@ -18,6 +18,11 @@ CONFIG_MOUNT_DIRPATH = "/config"
 CONFIG_FILENAME = "config.yaml"
 CLICKHOUSE_CONFIG_MOUNT_DIRPATH = "/etc/clickhouse-server/config.d"
 CLICKHOUSE_DATA_DIRPATH = "/var/lib/clickhouse"
+
+NON_RELAY_MEV_ENDPOINTS = [
+    constants.MOCK_MEV_TYPE,
+    constants.BUILDOOR_MEV_TYPE,
+]
 
 EXECUTION_ETH_DERIVERS = [
     "block",
@@ -153,23 +158,40 @@ def launch(
     )
 
 
-def launch_cannon(
+def launch_collector(
     plan,
     xatu,
     xatu_params,
     network_params,
-    participant,
+    network_id,
+    participants,
+    mev_endpoints,
+    mev_endpoint_names,
     global_node_selectors,
     global_tolerations,
 ):
+    started = [
+        p for p in participants if p.cl_context != None and p.cl_context.enr != ""
+    ]
+    if len(started) == 0:
+        started = [p for p in participants if p.cl_context != None]
+    participant = started[0]
+
     template_data = {
         "MetricsPort": METRICS_PORT_NUMBER,
         "ClickHouseDSN": xatu.dsn,
         "NetworkName": network_params.network,
+        "NetworkID": network_id,
         "BeaconNodeAddress": participant.cl_context.beacon_http_url,
+        "Cannon": xatu_params.cannon_enabled,
     }
     image = xatu_params.image
-    if xatu_params.cannon_el_enabled and participant.el_context != None:
+
+    if (
+        xatu_params.cannon_enabled
+        and xatu_params.cannon_el_enabled
+        and participant.el_context != None
+    ):
         template_data["ExecutionNodeAddress"] = "http://{0}:{1}".format(
             participant.el_context.dns_name, participant.el_context.rpc_port_num
         )
@@ -178,9 +200,40 @@ def launch_cannon(
         )
         image = xatu_params.cannon_el_image
 
+    if xatu_params.mimicry_enabled:
+        template_data["MimicryNodeRecords"] = [
+            p.el_context.enode
+            for p in participants
+            if p.el_context != None and p.el_context.enode != ""
+        ]
+
+    if xatu_params.discovery_enabled:
+        boot_nodes = []
+        for p in participants:
+            if p.cl_context != None and p.cl_context.enr != "":
+                boot_nodes.append(p.cl_context.enr)
+            if p.el_context != None and p.el_context.enr != "":
+                boot_nodes.append(p.el_context.enr)
+        template_data["DiscoveryBootNodes"] = boot_nodes
+
+    if xatu_params.relay_monitor_enabled:
+        template_data["Relays"] = [
+            {"Name": name, "URL": url}
+            for name, url in zip(mev_endpoint_names, mev_endpoints)
+            if name not in NON_RELAY_MEV_ENDPOINTS
+        ]
+
+    if not (
+        xatu_params.cannon_enabled
+        or template_data.get("MimicryNodeRecords")
+        or template_data.get("DiscoveryBootNodes")
+        or template_data.get("Relays")
+    ):
+        return
+
     add_xatu_service(
         plan,
-        CANNON_SERVICE_NAME,
+        COLLECTOR_SERVICE_NAME,
         image,
         template_data,
         {},
@@ -190,11 +243,7 @@ def launch_cannon(
     )
 
 
-def get_metrics_jobs(xatu_params):
-    names = [SERVER_SERVICE_NAME]
-    if xatu_params.cannon_enabled:
-        names.append(CANNON_SERVICE_NAME)
-
+def get_metrics_jobs():
     return [
         {
             "Name": name,
@@ -203,7 +252,7 @@ def get_metrics_jobs(xatu_params):
             "Labels": {"service": name},
             "ScrapeInterval": "15s",
         }
-        for name in names
+        for name in [SERVER_SERVICE_NAME, COLLECTOR_SERVICE_NAME]
     ]
 
 

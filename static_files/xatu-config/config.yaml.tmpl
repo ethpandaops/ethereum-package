@@ -11,7 +11,7 @@ services:
     config:
       addr: ":{{ .ServerPort }}"
 {{- end }}
-{{- if .BeaconNodeAddress }}
+{{- if .Cannon }}
   - name: cannon
     type: cannon
     config:
@@ -28,5 +28,53 @@ services:
           {{ . }}:
             enabled: true
 {{- end }}
+{{- end }}
+{{- end }}
+{{- if .MimicryNodeRecords }}
+  - name: mimicry
+    type: mimicry
+    config:
+      captureDelay: 0s
+      ethereum:
+        overrideNetworkName: "{{ .NetworkName }}"
+      coordinator:
+        type: static
+        config:
+          nodeRecords:
+{{- range .MimicryNodeRecords }}
+            - "{{ . }}"
+{{- end }}
+{{- end }}
+{{- if .DiscoveryBootNodes }}
+  - name: discovery
+    type: discovery
+    config:
+      p2p:
+        type: static
+        ethereum:
+          beaconNodeAddress: "{{ .BeaconNodeAddress }}"
+        config:
+          networkIds:
+            - {{ .NetworkID }}
+          bootNodes:
+{{- range .DiscoveryBootNodes }}
+            - "{{ . }}"
+{{- end }}
+{{- end }}
+{{- if .Relays }}
+  - name: relay-monitor
+    type: relay-monitor
+    config:
+      ethereum:
+        network: "{{ .NetworkName }}"
+        beaconNodeUrl: "{{ .BeaconNodeAddress }}"
+      schedule:
+        atSlotTimes:
+          - 4s
+          - 12s
+      relays:
+{{- range .Relays }}
+        - name: "{{ .Name }}"
+          url: "{{ .URL }}"
 {{- end }}
 {{- end }}

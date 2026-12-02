@@ -1211,6 +1211,9 @@ def input_parser(plan, input_args):
             cannon_enabled=result["xatu_params"]["cannon_enabled"],
             cannon_el_enabled=result["xatu_params"]["cannon_el_enabled"],
             cannon_el_image=result["xatu_params"]["cannon_el_image"],
+            mimicry_enabled=result["xatu_params"]["mimicry_enabled"],
+            discovery_enabled=result["xatu_params"]["discovery_enabled"],
+            relay_monitor_enabled=result["xatu_params"]["relay_monitor_enabled"],
         ),
         xatu_sentry_params=struct(
             xatu_sentry_image=result["xatu_sentry_params"]["xatu_sentry_image"],
@@ -2331,6 +2334,9 @@ def get_default_xatu_params():
         "cannon_enabled": True,
         "cannon_el_enabled": True,
         "cannon_el_image": "ethpandaops/xatu:cryo-latest",
+        "mimicry_enabled": True,
+        "discovery_enabled": True,
+        "relay_monitor_enabled": True,
     }
 
 
