@@ -17,6 +17,10 @@ METRICS_PORT_NUM = 9001
 METRICS_PATH = "/metrics"
 EXECUTION_DATA_DIRPATH_ON_CLIENT_CONTAINER = "/data/xone/execution-data"
 
+# xone v0.2.11 refuses an --authrpc.jwtsecret file that other users can read, and the
+# package JWT secret is stored with mode 644. The container start copies it here with mode 600.
+JWT_COPY_PATH_ON_CONTAINER = "/tmp/jwtsecret"
+
 
 def get_used_ports(discovery_port):
     used_ports = {
@@ -130,7 +134,7 @@ def get_config(
             "--authrpc.addr=0.0.0.0",
             "--authrpc.port={0}".format(ENGINE_RPC_PORT_NUM),
             "--authrpc.vhosts=*",
-            "--authrpc.jwtsecret=" + constants.JWT_MOUNT_PATH_ON_CONTAINER,
+            "--authrpc.jwtsecret=" + JWT_COPY_PATH_ON_CONTAINER,
             "--port={0}".format(discovery_port_tcp),
             "--discovery.port={0}".format(discovery_port_udp),
             "--nat=extip:" + port_publisher.el_nat_exit_ip,
@@ -212,6 +216,16 @@ def get_config(
     el_shared.apply_el_binary_override(
         config_args, el_binary_artifact, "/tmp/xone", "/tmp/xone", cmd
     )
+
+    # Copy the JWT secret to a private file before xone starts (see JWT_COPY_PATH_ON_CONTAINER).
+    jwt_prep = "cp {0} {1} && chmod 600 {1} && ".format(
+        constants.JWT_MOUNT_PATH_ON_CONTAINER, JWT_COPY_PATH_ON_CONTAINER
+    )
+    if el_binary_artifact == None:
+        config_args["entrypoint"] = ["sh", "-c"]
+        config_args["cmd"] = [jwt_prep + "exec /opt/xone/run-xone.sh " + " ".join(cmd)]
+    else:
+        config_args["cmd"] = [jwt_prep + config_args["cmd"][0]]
 
     el_shared.apply_resource_limits(config_args, participant)
 
