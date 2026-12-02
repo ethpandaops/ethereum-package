@@ -110,9 +110,13 @@ def generate(
         name="state-actor-state-root",
         description="Computing the genesis state root with state-actor",
         image=state_actor_params.images[constants.EL_TYPE.geth],
+        # Only the root is needed: delete the database, which Kurtosis would
+        # keep in the stopped container, a whole extra copy of the state.
         run=_generate_cmd(
             constants.EL_TYPE.geth, state_actor_params, network_params, "/tmp"
-        ),
+        )
+        + " && rm -rf "
+        + DATA_DIRPATH,
         files={INPUT_DIRPATH: state_actor_input},
         wait=None,
         tolerations=tolerations,

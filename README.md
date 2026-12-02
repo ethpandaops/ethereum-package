@@ -2416,7 +2416,7 @@ Limitations:
 - state-actor specs cannot set storage, so genesis storage outside the system contracts state-actor writes itself is dropped with a warning. Before an Amsterdam genesis, that is the pre-Gloas inhibitor slot of the EIP-8282 exit contract.
 - The genesis time is fixed before the databases are generated, so raise `genesis_delay` to cover generating the largest one. Every node needs disk for its own copy of the state.
 - `besu` with `el_storage_type: archive` is not supported, since state-actor writes Bonsai storage.
-- `reth` derives its fork ID from the genesis hash of `genesis.json`'s `alloc`, not of its database, so it follows the chain through its CL but cannot peer with other ELs.
+- `reth` derives its fork ID from the genesis hash of `genesis.json`'s `alloc`, not of its database, so it follows the chain through its CL but cannot peer with other ELs. The first participant's EL is the other ELs' bootnode, so put another EL first.
 
 ## Developing On This Package
 
