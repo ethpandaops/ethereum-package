@@ -405,7 +405,11 @@ def launch_participant_network(
 
     ff_handover = None
     if args_with_right_defaults.fast_forward.enabled:
-        ff_handover = fast_forward.new_handover(args_with_right_defaults.participants)
+        ff_handover = fast_forward.new_handover(
+            plan,
+            args_with_right_defaults.fast_forward,
+            args_with_right_defaults.participants,
+        )
 
     vc_service_configs = {}
     vc_service_info = {}
@@ -643,7 +647,9 @@ def launch_participant_network(
             tempo_otlp_grpc_url=tempo_otlp_grpc_url,
             otel_otlp_grpc_url=otel_otlp_grpc_url,
             vc_binary_artifact=vc_binary_artifact,
-            ff_handover=fast_forward.handover_for(ff_handover, participant),
+            ff_handover=fast_forward.handover_for(
+                ff_handover, participant, cl_context.beacon_http_url
+            ),
         )
         if vc_service_config == None:
             continue
@@ -668,6 +674,7 @@ def launch_participant_network(
             all_cl_contexts,
             args_with_right_defaults.participants,
             total_number_of_validator_keys,
+            args_with_right_defaults.disruptoor_params.image,
         )
 
     # add vc's in parallel to speed package execution

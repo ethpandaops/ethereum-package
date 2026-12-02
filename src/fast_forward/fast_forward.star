@@ -6,10 +6,8 @@ RETH_SERVICE_NAME = "ff-reth"
 RETH_B_SERVICE_NAME = "ff-reth-b"
 DRIP_SERVICE_NAME = "ff-drip"
 ENGINE_PORT = 8551
+RPC_PORT = 8545
 HANDOVER_ARTIFACT = "ff-handover"
-CHAIN_ARTIFACT = "ff-chain"
-# Branch B's manifest, summary, interchange and attesters, for the drip's watermark merge and the heal gates.
-CHAIN_B_ARTIFACT = "ff-chain-b"
 INSERT_REPORT_ARTIFACT = "ff-insert-report"
 WATERMARK_ARTIFACT = "ff-watermark"
 NIMBUS_HANDOVER_ARTIFACT = "ff-handover-nimbus"
@@ -28,9 +26,14 @@ WORKER_EXPORT_DIR = "/data/export"
 HANDOVER_DIR = "/ff/handover"
 REPORT_DIR = "/ff/report"
 WATERMARK_DIR = "/ff/watermark"
+HANDOVER_FILE = WATERMARK_DIR + "/handover.json"
 SCRIPTS_DIR = "/ff-scripts"
-# A "b" participant's validator client waits for this file, which the heal step creates.
-HEAL_FILE = "/tmp/ff-heal"
+BUSYBOX_IMAGE = "busybox:1.37.0-musl"
+CURL_IMAGE = "curlimages/curl:8.11.1"
+DISRUPTOOR_SERVICE_NAME = "disruptoor"
+DISRUPTOOR_PORT = 7700
+# The disruptoor partition that keeps the second run's beacon nodes off the first run's until the playbook clears it.
+RUNS_PARTITION_NAME = "ff-runs"
 
 # Slots generated past the wall clock, for the blocks published at their own slot times until handover.
 GENERATE_AHEAD_SLOTS = 32
@@ -40,7 +43,7 @@ HANDOVER_LEAD_SLOTS = 4
 VC_LEAD_SECONDS = 6
 
 
-def new_handover(participants):
+def new_handover(plan, fast_forward, participants):
     has_nimbus_vc = False
     for participant in participants:
         if (
@@ -48,21 +51,39 @@ def new_handover(participants):
             and participant.vc_type == constants.VC_TYPE.nimbus
         ):
             has_nimbus_vc = True
+    tools_artifact = None
+    if fast_forward.partition != None:
+        tools_artifact = plan.run_sh(
+            name="ff-tools",
+            description="Copying a static busybox for the second run's validator client gate",
+            image=BUSYBOX_IMAGE,
+            run="mkdir -p /ff-tools && cp /bin/busybox /ff-tools/",
+            store=[StoreSpec(src="/ff-tools", name="ff-tools")],
+        ).files_artifacts[0]
     return struct(
         handover_artifact=WATERMARK_ARTIFACT,
         nimbus_artifact=NIMBUS_HANDOVER_ARTIFACT if has_nimbus_vc else None,
-        wait_for_file=None,
+        gate=None,
+        split_epoch=None
+        if fast_forward.partition == None
+        else fast_forward.partition.split_epoch,
+        tools_artifact=tools_artifact,
     )
 
 
-# A "b" participant's validator client stays off until the heal: B's keys only sign again once B's node follows A.
-def handover_for(ff_handover, participant):
+# A second-run participant's validator client stays off until its own beacon node follows the finalizing run, which
+# happens only after the partition is cleared (the assertoor playbook's heal): its keys then sign on that run.
+def handover_for(ff_handover, participant, beacon_url):
     if ff_handover == None or participant.ff_branch != "b":
         return ff_handover
     return struct(
         handover_artifact=ff_handover.handover_artifact,
         nimbus_artifact=ff_handover.nimbus_artifact,
-        wait_for_file=HEAL_FILE,
+        gate=struct(
+            beacon_url=beacon_url,
+            min_finalized_epoch=ff_handover.split_epoch,
+            tools_artifact=ff_handover.tools_artifact,
+        ),
     )
 
 
@@ -149,6 +170,11 @@ def add_reth(plan, fast_forward, el_cl_data, jwt_file, name=RETH_SERVICE_NAME):
                 # MDBX's default 4 GB growth step is fully allocated in the container layer.
                 "--db.growth-step=64MB",
                 "--db.max-size=64GB",
+                # The worker's transaction load goes in through JSON-RPC.
+                "--http",
+                "--http.addr=0.0.0.0",
+                "--http.port={0}".format(RPC_PORT),
+                "--http.api=eth,net,web3,txpool",
             ],
             files={
                 constants.GENESIS_DATA_MOUNTPOINT_ON_CLIENTS: el_cl_data.files_artifact_uuid,
@@ -195,9 +221,11 @@ def el_confirm_nodes(all_cl_contexts):
 
 # Publishing a long history takes many slots of wall clock (a 72k-slot history took about 45 minutes, 225 slots,
 # to generate and insert on three A nodes), and the drip publishes what the wall clock passed meanwhile before the
-# handover. Both the generated lead and the allowed insert gap grow with the history.
+# handover. Both the generated lead and the allowed insert gap grow with the history, four times faster when every
+# block carries transaction load to execute.
 def max_insert_gap(fast_forward):
-    return max(GENERATE_AHEAD_SLOTS, fast_forward.target_slot // 128 + 32)
+    per = 32 if fast_forward.tx_load != None else 128
+    return max(GENERATE_AHEAD_SLOTS, fast_forward.target_slot // per + 32)
 
 
 # Publishes the generated history into the beacon nodes (history: full generates it here first), then drips the
@@ -213,7 +241,10 @@ def launch(
     all_cl_contexts,
     participants,
     validator_count,
+    disruptoor_image,
 ):
+    if fast_forward.partition != None:
+        isolate_runs(plan, fast_forward, disruptoor_image)
     publish(
         plan,
         fast_forward,
@@ -227,10 +258,15 @@ def launch(
     )
 
     # Teku starts gossip only on a sync-state change or a new peer while near the head; API import triggers neither.
+    restarted = False
     for ctx in all_cl_contexts:
         if ctx.client_name == constants.CL_TYPE.teku:
             plan.stop_service(name=ctx.beacon_service_name)
             plan.start_service(name=ctx.beacon_service_name)
+            restarted = True
+    # A restarted container has a new network namespace, without the partition's rules.
+    if restarted and fast_forward.partition != None:
+        apply_runs_partition(plan, fast_forward)
 
     # With a partition, the drip and the handover cover branch A's nodes only; B's nodes wait for the heal.
     a_el_contexts = on_branch(all_el_contexts, participants, "a")
@@ -263,17 +299,45 @@ def launch(
 def choose_handover_slot(plan, fast_forward):
     result = plan.wait(
         service_name=DRIP_SERVICE_NAME,
-        recipe=ExecRecipe(command=["cat", WATERMARK_DIR + "/status"]),
-        field="code",
-        assertion="==",
-        target_value=0,
+        # Kurtosis hands exec output to extractors as a string, so read the status with the shell.
+        recipe=ExecRecipe(
+            command=[
+                "sh",
+                "-c",
+                'printf %s "$(grep -o \'"status":"[a-z]*"\' {0} | cut -d\'"\' -f4)"'.format(
+                    HANDOVER_FILE
+                ),
+            ],
+        ),
+        field="output",
+        assertion="IN",
+        target_value=["selected", "delivered", "failed"],
         timeout="6m",
     )
     plan.verify(
         value=result["output"],
-        assertion="==",
-        target_value="ok",
-        description="fast_forward handover: see the ff-drip service log",
+        assertion="!=",
+        target_value="failed",
+        description="fast_forward handover: see {0} in the ff-drip service".format(
+            HANDOVER_FILE
+        ),
+    )
+    # The validator clients' wrapper sources an env file; derive it from replay-beacon's JSON.
+    plan.exec(
+        service_name=DRIP_SERVICE_NAME,
+        recipe=ExecRecipe(
+            command=[
+                "sh",
+                "-c",
+                'f={0}; v() {{ sed -n "s/.*\\"$1\\": *\\([0-9]*\\).*/\\1/p" $f; }}; '.format(
+                    HANDOVER_FILE
+                )
+                + 'printf "FF_HANDOVER_SLOT=%s\\nFF_VC_START_AT=%s\\n" "$(v handover_slot)" "$(v vc_start_at)" > {0}/handover.env && cat {0}/handover.env'.format(
+                    WATERMARK_DIR
+                ),
+            ]
+        ),
+        description="Writing the validator clients' handover env file",
     )
     # The watermark at the handover slot; with a partition, merged with B's, whose keys sign again after the heal.
     sources = [
@@ -403,6 +467,15 @@ def worker_url(name):
     return "http://{0}:{1}".format(name, WORKER_API_PORT)
 
 
+def slots_per_epoch(network_params):
+    return 8 if network_params.preset == "minimal" else 32
+
+
+# Attester records a worker keeps: the generated lead plus two epochs, at least the generator's default.
+def attester_history(fast_forward):
+    return max(256, max_insert_gap(fast_forward) + 64)
+
+
 # What the finished run must show before its worker reports ready: the target state requested by fast_forward.until.
 def worker_expect(fast_forward):
     if fast_forward.state in ("activating", "activated"):
@@ -437,6 +510,7 @@ def add_worker(
     expect,
     split=None,
 ):
+    tx_load = fast_forward.tx_load
     lines = [
         "testnet_dir: " + constants.GENESIS_DATA_MOUNTPOINT_ON_CLIENTS,
         "validator_count: {0}".format(validator_count),
@@ -446,14 +520,30 @@ def add_worker(
         "data_dir: " + WORKER_DATA_DIR,
         "api_port: {0}".format(WORKER_API_PORT),
         "beacon_port: {0}".format(WORKER_BEACON_PORT),
+        # feed-engine prunes up to the anchor; after a full-history burst the package drops the payloads.
+        "prune: true",
+        # A handover cutoff needs an epoch of attester records before it, and lands up to the lead behind the tip.
+        "attester_history: {0}".format(attester_history(fast_forward)),
         "stop:",
     ]
     lines += ["  " + line for line in stop]
-    lines.append("expect:")
-    lines += ["  " + line for line in expect]
+    if expect:
+        lines.append("expect:")
+        lines += ["  " + line for line in expect]
     if split != None:
         lines.append("split:")
         lines += ["  " + line for line in split]
+    if tx_load != None:
+        # Load starts at the split, so the runs' shared prefix stays the same.
+        lines += [
+            "load:",
+            "  rpc_url: http://{0}:{1}".format(reth.name, RPC_PORT),
+            "  gas_per_block: {0}".format(tx_load.gas_per_block),
+            "  tx_gas: {0}".format(tx_load.tx_gas),
+            "  senders: {0}".format(tx_load.senders),
+        ]
+        if fast_forward.partition != None:
+            lines.append("  from_slot: {0}".format(fast_forward.partition.split_slot))
     config = plan.render_templates(
         config={
             "worker.yaml": struct(template="\n".join(lines) + "\n", data={}),
@@ -515,23 +605,6 @@ def wait_for_worker(plan, fast_forward, name):
             name
         ),
     )
-
-
-# A run's manifest, summary and watermarks as a files artifact, for the partition heal script.
-def export_run(plan, name, artifact):
-    plan.exec(
-        service_name=name,
-        recipe=ExecRecipe(
-            command=[
-                "sh",
-                "-c",
-                "mkdir -p {0} && cp {1}/run/manifest.json {1}/run/summary.json {1}/run/interchange.json {1}/run/attesters.json {0}/".format(
-                    WORKER_EXPORT_DIR, WORKER_DATA_DIR
-                ),
-            ]
-        ),
-    )
-    plan.store_service_files(service_name=name, src=WORKER_EXPORT_DIR, name=artifact)
 
 
 def replay_command(worker, nodes, el_confirm, args):
@@ -636,6 +709,7 @@ def publish(
             store=[StoreSpec(src=REPORT_DIR, name=INSERT_REPORT_ARTIFACT)],
             wait="15m",
         )
+        prune_payloads(plan, [WORKER_SERVICE_NAME])
         return
 
     check_participants(participants)
@@ -645,12 +719,15 @@ def publish(
     if partition != None:
         a_ranges, b_ranges = branch_ranges(participants)
         if a_ranges == "" or b_ranges == "":
-            fail(
-                "fast_forward.partition needs validators on both branches (ff_branch: a and b)"
-            )
+            fail("fast_forward.runs needs validators on both runs (ff_run)")
         plan.print(
-            "fast_forward.partition: split at slot {0}; A validators {1}, B validators {2}; B runs to slot {3}".format(
-                partition.split_slot, a_ranges, b_ranges, partition.b_last_slot
+            "fast_forward.runs: split at slot {0}; {1} validators {2}, {3} validators {4}; {3} runs to slot {5}".format(
+                partition.split_slot,
+                partition.main,
+                a_ranges,
+                partition.fork,
+                b_ranges,
+                partition.b_last_slot,
             )
         )
         a_split = [
@@ -678,23 +755,8 @@ def publish(
         )
         wait_for_worker(plan, fast_forward, WORKER_B_SERVICE_NAME)
         plan.remove_service(name=RETH_B_SERVICE_NAME)
-
-    reth = add_reth(plan, fast_forward, el_cl_data, jwt_file)
-    add_worker(
-        plan,
-        fast_forward,
-        network_params,
-        el_cl_data,
-        jwt_file,
-        reth,
-        validator_count,
-        WORKER_SERVICE_NAME,
-        worker_wall_clock_stop(fast_forward),
-        worker_expect(fast_forward),
-        split=a_split,
-    )
-    if partition != None:
-        # B's nodes take B while A generates; B ends before the wall clock and its nodes have no validators yet.
+        # B's nodes take B before A starts generating, so A's lead on the wall clock is not spent waiting.
+        # B ends before the wall clock and its nodes have no validators yet: no gap check.
         b_els = on_branch(all_el_contexts, participants, "b")
         b_cls = on_branch(all_cl_contexts, participants, "b")
         plan.run_sh(
@@ -715,7 +777,21 @@ def publish(
             store=[StoreSpec(src=REPORT_DIR, name="ff-insert-b-report")],
             wait="{0}s".format(insert_timeout + 60),
         )
-        export_run(plan, WORKER_B_SERVICE_NAME, CHAIN_B_ARTIFACT)
+
+    reth = add_reth(plan, fast_forward, el_cl_data, jwt_file)
+    add_worker(
+        plan,
+        fast_forward,
+        network_params,
+        el_cl_data,
+        jwt_file,
+        reth,
+        validator_count,
+        WORKER_SERVICE_NAME,
+        worker_wall_clock_stop(fast_forward),
+        worker_expect(fast_forward),
+        split=a_split,
+    )
     wait_for_worker(plan, fast_forward, WORKER_SERVICE_NAME)
     plan.remove_service(name=RETH_SERVICE_NAME)
 
@@ -739,27 +815,146 @@ def publish(
         store=[StoreSpec(src=HANDOVER_DIR, name=HANDOVER_ARTIFACT)],
         wait="{0}s".format(insert_timeout + 60),
     )
-    export_run(plan, WORKER_SERVICE_NAME, CHAIN_ARTIFACT)
+    prune_payloads(
+        plan,
+        [WORKER_SERVICE_NAME] + ([WORKER_B_SERVICE_NAME] if partition != None else []),
+    )
+
+
+# Beacon nodes now hold the history and feed their own ELs, so no generated payload is read again.
+def prune_payloads(plan, workers):
+    plan.run_sh(
+        name="ff-prune-payloads",
+        description="Dropping the generated payloads from the timeskip workers",
+        image=CURL_IMAGE,
+        run=" && ".join(
+            [
+                'last=$(curl -fsS {0}/v1/status | sed -n \'s/.*"last_slot":\\([0-9]*\\).*/\\1/p\') && curl -fsS -X POST "{0}/v1/prune?before_slot=$((last + 1))&payloads_only=true"'.format(
+                    worker_url(worker)
+                )
+                for worker in workers
+            ]
+        ),
+        wait="5m",
+    )
 
 
 # replay-beacon publishes the blocks after every node's head at their slot times, in the background, and picks the
 # handover slot as soon as every node holds the current block; it then publishes up to that slot.
 def drip(plan, fast_forward, nodes, el_confirm):
-    args = "--slot-time --handover-lead-slots {0} --vc-lead-seconds {1} --out {2} --keep-alive".format(
-        HANDOVER_LEAD_SLOTS, VC_LEAD_SECONDS, WATERMARK_DIR
+    args = "--slot-time --handover-lead-slots {0} --vc-lead-seconds {1} --out {2} --report {3}/drip.json".format(
+        HANDOVER_LEAD_SLOTS, VC_LEAD_SECONDS, HANDOVER_FILE, WATERMARK_DIR
     )
     if fast_forward.handover_slot != None:
         args += " --handover-slot {0}".format(fast_forward.handover_slot)
+    # The service outlives the publishing, so its files can be read afterwards.
     plan.add_service(
         name=DRIP_SERVICE_NAME,
         config=ServiceConfig(
             image=fast_forward.image,
             entrypoint=["sh", "-c"],
             cmd=[
-                "exec "
+                "mkdir -p {0}; ".format(WATERMARK_DIR)
                 + replay_command(
                     worker_url(WORKER_SERVICE_NAME), nodes, el_confirm, args
                 )
+                + "; echo $? > {0}/exit; sleep infinity".format(WATERMARK_DIR)
             ],
         ),
     )
+
+
+def disruptoor_url(fast_forward):
+    if fast_forward.disruptoor_url != None:
+        return fast_forward.disruptoor_url.rstrip("/")
+    return "http://{0}:{1}".format(DISRUPTOOR_SERVICE_NAME, DISRUPTOOR_PORT)
+
+
+# Keeps the second run's beacon nodes off the first run's with a disruptoor cl_p2p partition between the runs' beacon
+# nodes, applied once they exist and before any history is published. The second run's ELs stay peerless through
+# their own flags. Launches disruptoor unless fast_forward.disruptoor_url names one, e.g. on rootless Docker, where
+# Kurtosis can't hand a service the user's Docker socket.
+def isolate_runs(plan, fast_forward, disruptoor_image):
+    if fast_forward.disruptoor_url == None:
+        plan.add_service(
+            name=DISRUPTOOR_SERVICE_NAME,
+            config=ServiceConfig(
+                image=disruptoor_image,
+                cmd=["--addr=:{0}".format(DISRUPTOOR_PORT)],
+                ports={
+                    "http": PortSpec(
+                        number=DISRUPTOOR_PORT,
+                        transport_protocol="TCP",
+                        application_protocol="http",
+                    ),
+                },
+                privileged=True,
+                host_pid_namespace=True,
+                bind_mounts={"/var/run/docker.sock": "/var/run/docker.sock"},
+            ),
+        )
+    apply_runs_partition(plan, fast_forward)
+
+
+# Replaces disruptoor's state with the runs partition; disruptoor resolves the labels when it applies it.
+def apply_runs_partition(plan, fast_forward):
+    runs = fast_forward.partition
+    state = {
+        "partitions": [
+            {
+                "name": RUNS_PARTITION_NAME,
+                "groups": [
+                    {"ff-run": runs.main, "client-type": "beacon"},
+                    {"ff-run": runs.fork, "client-type": "beacon"},
+                ],
+                "scope": ["cl_p2p"],
+            }
+        ]
+    }
+    plan.run_sh(
+        name="ff-partition",
+        description="Partitioning the {0} and {1} beacon nodes with disruptoor".format(
+            runs.main, runs.fork
+        ),
+        image=CURL_IMAGE,
+        run="curl -fsS --retry 30 --retry-connrefused --retry-delay 1 -X PUT -H 'Content-Type: application/json' --data '{0}' {1}/v1/state".format(
+            json.encode(state), disruptoor_url(fast_forward)
+        ),
+        wait="2m",
+    )
+
+
+# The assertoor test entry for playbooks/dev/fast-forward-deep-reorg.yaml: where the workers and disruptoor are, and
+# which beacon nodes and ELs follow which run.
+def deep_reorg_test(fast_forward, all_participants, participants):
+    runs = fast_forward.partition
+    nodes = {"a": [], "b": []}
+    first = 0
+    for ctx, participant in zip(all_participants, participants):
+        nodes[participant.ff_branch].append(
+            {
+                "name": ctx.cl_context.beacon_service_name,
+                "beacon": ctx.cl_context.beacon_http_url,
+                "rpc": ctx.el_context.rpc_http_url,
+                "validators": ""
+                if participant.validator_count == 0
+                else "{0}-{1}".format(first, first + participant.validator_count - 1),
+            }
+        )
+        first += participant.validator_count
+    a_ranges, b_ranges = branch_ranges(participants)
+    return {
+        "file": fast_forward.playbook,
+        "config": {
+            "disruptoorApiUrl": disruptoor_url(fast_forward),
+            "partitionName": RUNS_PARTITION_NAME,
+            "workerAUrl": worker_url(WORKER_SERVICE_NAME),
+            "workerBUrl": worker_url(WORKER_B_SERVICE_NAME),
+            "splitSlot": runs.split_slot,
+            "aNodes": nodes["a"],
+            "bNodes": nodes["b"],
+            "bValidators": b_ranges,
+            # Some ELs rewind block by block; give the deepest forks hours.
+            "followTimeoutMinutes": 60 + (runs.b_last_slot - runs.split_slot) // 32,
+        },
+    }

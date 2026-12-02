@@ -109,6 +109,7 @@ FF_HANDOVER_MOUNT = "/ff"
 FF_NIMBUS_MOUNT = "/ff-nimbus"
 FF_INTERCHANGE_FILE = FF_HANDOVER_MOUNT + "/interchange.json"
 FF_VC_DATA_DIR = "/tmp/ff-vc-data"
+FF_TOOLS_MOUNT = "/ff-tools"
 
 
 # Import the fast-forward watermark, sleep until the handover start time, then exec the VC; a failed import keeps it down.
@@ -118,15 +119,11 @@ def apply_ff_handover(config_args, cmd, exec_command, import_command, ff_handove
     if config_args.get("entrypoint") != None:
         fail("fast_forward cannot wrap a validator client that sets its own entrypoint")
     config_args["files"][FF_HANDOVER_MOUNT] = ff_handover.handover_artifact
-    wait_for_file = ff_handover.wait_for_file
+    gate = ff_handover.gate
+    if gate != None:
+        config_args["files"][FF_TOOLS_MOUNT] = gate.tools_artifact
     script = (
-        (
-            ""
-            if wait_for_file == None
-            else "echo ff: waiting for {0}; until [ -f {0} ]; do sleep 1; done; echo ff: {0} found at $(date -u +%H:%M:%S.%N); ".format(
-                wait_for_file
-            )
-        )
+        ("" if gate == None else ff_sync_gate(gate))
         + "set -e; mkdir -p "
         + FF_VC_DATA_DIR
         + "; "
@@ -140,3 +137,28 @@ def apply_ff_handover(config_args, cmd, exec_command, import_command, ff_handove
     )
     config_args["entrypoint"] = ["sh", "-c"]
     config_args["cmd"] = [script]
+
+
+# A second-run validator client signs again only once its own beacon node follows the first run: not syncing, not
+# optimistic, and finalized past the split, which the second run never did. A static busybox does the HTTP, since
+# validator client images differ in their tools.
+def ff_sync_gate(gate):
+    bb = FF_TOOLS_MOUNT + "/busybox"
+    return (
+        "echo ff: waiting until {0} follows the finalizing run; ".format(
+            gate.beacon_url
+        )
+        + "while :; do "
+        + "s=$({0} wget -qO- {1}/eth/v1/node/syncing 2>/dev/null | {0} tr -d ' \\n'); ".format(
+            bb, gate.beacon_url
+        )
+        + 'e=$({0} wget -qO- {1}/eth/v1/beacon/states/head/finality_checkpoints 2>/dev/null | {0} tr -d \' \\n\' | {0} sed -n \'s/.*"finalized":{{"epoch":"\\([0-9]*\\)".*/\\1/p\'); '.format(
+            bb, gate.beacon_url
+        )
+        + 'case "$s" in *\'"is_syncing":false\'*\'"is_optimistic":false\'*|*\'"is_optimistic":false\'*\'"is_syncing":false\'*) '
+        + '[ -n "$e" ] && [ "$e" -ge {0} ] && break;; esac; '.format(
+            gate.min_finalized_epoch
+        )
+        + "sleep 6; done; "
+        + "echo ff: beacon node follows the finalizing run, finalized epoch $e, at $(date -u +%H:%M:%S.%N); "
+    )

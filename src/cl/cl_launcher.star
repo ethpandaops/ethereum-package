@@ -353,10 +353,7 @@ def launch(
 
             all_cl_contexts.append(cl_context)
         else:
-            # A fast_forward.partition "b" beacon node starts isolated: no boot nodes until the heal adds a peer.
-            boot_cl_client_ctx = (
-                None if participant.ff_branch == "b" else all_cl_contexts
-            )
+            boot_cl_client_ctx = all_cl_contexts
 
             cl_service_configs[cl_service_name] = get_beacon_config(
                 plan,

@@ -1313,6 +1313,15 @@ def run(plan, args={}):
                 static_files.ASSERTOOR_CONFIG_TEMPLATE_FILEPATH
             )
             assertoor_params = args_with_right_defaults.assertoor_params
+            if args_with_right_defaults.fast_forward.partition != None:
+                # The deep-reorg playbook takes over from the bootstrap: gates, heal, release of the second run.
+                assertoor_params.tests.append(
+                    fast_forward.deep_reorg_test(
+                        args_with_right_defaults.fast_forward,
+                        all_participants,
+                        args_with_right_defaults.participants,
+                    )
+                )
             assertoor.launch_assertoor(
                 plan,
                 assertoor_config_template,
@@ -1368,6 +1377,12 @@ def run(plan, args={}):
             )
             plan.print("Successfully launched spamoor")
         elif additional_service == "disruptoor":
+            if (
+                args_with_right_defaults.fast_forward.partition != None
+                or args_with_right_defaults.fast_forward.disruptoor_url != None
+            ):
+                # fast_forward.runs already launched one, or uses the one at disruptoor_url.
+                continue
             plan.print("Launching disruptoor")
             disruptoor.launch_disruptoor(
                 plan,
