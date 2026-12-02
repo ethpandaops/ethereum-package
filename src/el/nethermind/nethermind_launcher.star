@@ -220,7 +220,7 @@ def get_config(
         script = (
             "T=$(grep -o '\"bogotaTime\": *[0-9]*' {0} | grep -o '[0-9]*$'); "
             + '[ -n "$T" ] || {{ echo "no bogotaTime in {0}"; exit 1; }}; '
-            + 'sed "s/\\"config\\": *{{/\\"config\\": {{\\"eip8141PrototypeTime\\": $T, \\"eip8250PrototypeTime\\": $T, \\"eip8272PrototypeTime\\": $T,/" {0} > {1}; '
+            + 'sed "s/\\"config\\": *{{/\\"config\\": {{\\"bogotaDevnet2Time\\": $T, \\"eip8141PrototypeTime\\": $T, \\"eip8250PrototypeTime\\": $T, \\"eip8272PrototypeTime\\": $T,/" {0} > {1}; '
             + 'echo "eip8141/8250/8272PrototypeTime=$T"; grep -oE "eip8(141|250|272)PrototypeTime[^0-9]*[0-9]+" {1}; '
         ).format(
             constants.GENESIS_JSON_MOUNT_PATH_ON_CONTAINER,
