@@ -53,6 +53,7 @@ services:
         type: static
         ethereum:
           beaconNodeAddress: "{{ .BeaconNodeAddress }}"
+          networkOverride: "{{ .NetworkName }}"
         config:
           networkIds:
             - {{ .NetworkID }}
