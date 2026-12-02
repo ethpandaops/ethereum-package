@@ -258,15 +258,19 @@ def launch(
     )
 
     # Teku starts gossip only on a sync-state change or a new peer while near the head; API import triggers neither.
-    restarted = False
-    for ctx in all_cl_contexts:
-        if ctx.client_name == constants.CL_TYPE.teku:
-            plan.stop_service(name=ctx.beacon_service_name)
-            plan.start_service(name=ctx.beacon_service_name)
-            restarted = True
-    # A restarted container has a new network namespace, without the partition's rules.
-    if restarted and fast_forward.partition != None:
-        apply_runs_partition(plan, fast_forward)
+    for ctx, participant in zip(all_cl_contexts, participants):
+        if ctx.client_name != constants.CL_TYPE.teku:
+            continue
+        # A restarted container gets a new network namespace without the partition's rules, so a second-run Teku is
+        # left alone (the heal's new peers start its gossip) and the partition goes back right after a first-run one.
+        if fast_forward.partition != None and participant.ff_branch == "b":
+            continue
+        plan.stop_service(name=ctx.beacon_service_name)
+        plan.start_service(name=ctx.beacon_service_name)
+        if fast_forward.partition != None:
+            apply_runs_partition(
+                plan, fast_forward, "ff-partition-{0}".format(ctx.beacon_service_name)
+            )
 
     # With a partition, the drip and the handover cover branch A's nodes only; B's nodes wait for the heal.
     a_el_contexts = on_branch(all_el_contexts, participants, "a")
@@ -893,11 +897,11 @@ def isolate_runs(plan, fast_forward, disruptoor_image):
                 bind_mounts={"/var/run/docker.sock": "/var/run/docker.sock"},
             ),
         )
-    apply_runs_partition(plan, fast_forward)
+    apply_runs_partition(plan, fast_forward, "ff-partition")
 
 
 # Replaces disruptoor's state with the runs partition; disruptoor resolves the labels when it applies it.
-def apply_runs_partition(plan, fast_forward):
+def apply_runs_partition(plan, fast_forward, name):
     runs = fast_forward.partition
     state = {
         "partitions": [
@@ -912,7 +916,7 @@ def apply_runs_partition(plan, fast_forward):
         ]
     }
     plan.run_sh(
-        name="ff-partition",
+        name=name,
         description="Partitioning the {0} and {1} beacon nodes with disruptoor".format(
             runs.main, runs.fork
         ),

@@ -2615,6 +2615,12 @@ def apply_ff_run_defaults(participant, index, fast_forward):
         fail(
             "the first participant is everyone's boot node, so it must be on the first run"
         )
+    if participant["use_separate_vc"] == False and participant["validator_count"] != 0:
+        fail(
+            "ff_run {0}: {1} would load its validators in process before the heal; a second-run participant needs a separate validator client (use_separate_vc: true), which waits for its beacon node to follow the first run".format(
+                run, participant["cl_type"]
+            )
+        )
     if participant["el_type"] not in FF_B_EL_ISOLATION:
         fail(
             "ff_run {0} has no peerless flags for {1}".format(
