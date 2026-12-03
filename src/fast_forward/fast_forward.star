@@ -480,7 +480,7 @@ def slots_per_epoch(network_params):
 
 # Attester records a worker keeps: the generated lead plus two epochs, at least the generator's default.
 def attester_history(fast_forward):
-    return max(256, max_insert_gap(fast_forward) + 64)
+    return max(256, generated_lead(fast_forward) + 64)
 
 
 # What the finished run must show before its worker reports ready: the target state requested by fast_forward.until.
@@ -492,12 +492,19 @@ def worker_expect(fast_forward):
     ]
 
 
-# Generates past the wall clock: GENERATE_AHEAD_SLOTS or more, never past max_slot.
-def worker_wall_clock_stop(fast_forward):
-    ahead = max_insert_gap(fast_forward)
+# Slots generated past the wall clock: the insert gap the publish may take, plus the handover lead the drip adds
+# after it, plus GENERATE_AHEAD_SLOTS of headroom (an activating handover reaches further ahead). replay-beacon still
+# refuses a handover past the last generated slot, as when max_slot cuts generation short.
+def generated_lead(fast_forward):
+    ahead = max_insert_gap(fast_forward) + HANDOVER_LEAD_SLOTS + GENERATE_AHEAD_SLOTS
     if fast_forward.handover_slot != None:
         ahead += fast_forward.handover_slot - fast_forward.genesis_slot
-    stop = ["ahead_slots: {0}".format(ahead)]
+    return ahead
+
+
+# Generates generated_lead slots past the wall clock, never past max_slot.
+def worker_wall_clock_stop(fast_forward):
+    stop = ["ahead_slots: {0}".format(generated_lead(fast_forward))]
     if fast_forward.max_slot != None:
         stop.append("max_slot: {0}".format(fast_forward.max_slot))
     return stop
