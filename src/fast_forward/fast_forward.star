@@ -193,8 +193,11 @@ def add_reth(plan, fast_forward, el_cl_data, jwt_file, name=RETH_SERVICE_NAME):
 
 
 # Generation takes about 10 ms per slot natively; leave room for a slower, shared Docker VM.
+# Unloaded runs generate about 60 slots/s; with a transaction load each slot carries ~100M gas and a run manages about
+# 6-10 slots/s (10-day: 76k slots in 2.7 h), so allow 2 slots/s.
 def generation_wait(fast_forward):
-    return 600 + fast_forward.target_slot // 10
+    per_second = 2 if fast_forward.tx_load != None else 10
+    return 600 + fast_forward.target_slot // per_second
 
 
 def node_specs(all_el_contexts, all_cl_contexts):
