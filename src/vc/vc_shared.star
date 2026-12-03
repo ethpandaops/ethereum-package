@@ -10,7 +10,6 @@ VALIDATOR_CLIENT_USED_PORTS = {
         VALIDATOR_CLIENT_METRICS_PORT_NUM,
         shared_utils.TCP_PROTOCOL,
         shared_utils.HTTP_APPLICATION_PROTOCOL,
-        wait=None,
     ),
 }
 
@@ -19,7 +18,6 @@ VALIDATOR_KEYMANAGER_USED_PORTS = {
         VALIDATOR_HTTP_PORT_NUM,
         shared_utils.TCP_PROTOCOL,
         shared_utils.HTTP_APPLICATION_PROTOCOL,
-        wait=None,
     )
 }
 
@@ -110,6 +108,20 @@ FF_NIMBUS_MOUNT = "/ff-nimbus"
 FF_INTERCHANGE_FILE = FF_HANDOVER_MOUNT + "/interchange.json"
 FF_VC_DATA_DIR = "/tmp/ff-vc-data"
 FF_TOOLS_MOUNT = "/ff-tools"
+FF_NO_WAIT_PORTS = {
+    constants.METRICS_PORT_ID: shared_utils.new_port_spec(
+        VALIDATOR_CLIENT_METRICS_PORT_NUM,
+        shared_utils.TCP_PROTOCOL,
+        shared_utils.HTTP_APPLICATION_PROTOCOL,
+        wait=None,
+    ),
+    constants.VALIDATOR_HTTP_PORT_ID: shared_utils.new_port_spec(
+        VALIDATOR_HTTP_PORT_NUM,
+        shared_utils.TCP_PROTOCOL,
+        shared_utils.HTTP_APPLICATION_PROTOCOL,
+        wait=None,
+    ),
+}
 
 
 # Import the fast-forward watermark, sleep until the handover start time, then exec the VC; a failed import keeps it down.
@@ -122,6 +134,11 @@ def apply_ff_handover(config_args, cmd, exec_command, import_command, ff_handove
     gate = ff_handover.gate
     if gate != None:
         config_args["files"][FF_TOOLS_MOUNT] = gate.tools_artifact
+    # The VC opens its ports only at the handover (or after the heal), long after Kurtosis' port wait would give up.
+    config_args["ports"] = {
+        port_id: FF_NO_WAIT_PORTS.get(port_id, port)
+        for port_id, port in config_args["ports"].items()
+    }
     script = (
         ("" if gate == None else ff_sync_gate(gate))
         + "set -e; mkdir -p "
