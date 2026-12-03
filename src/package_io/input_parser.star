@@ -259,6 +259,14 @@ def input_parser(plan, input_args):
 
     if (
         "xatu" in result["additional_services"]
+        and result["network_params"]["preset"] == "minimal"
+    ):
+        fail(
+            "The xatu additional service does not support the minimal preset, use network_params.preset: mainnet or remove xatu from additional_services"
+        )
+
+    if (
+        "xatu" in result["additional_services"]
         and result["xatu_sentry_params"]["xatu_server_addr"]
         == get_default_xatu_sentry_params()["xatu_server_addr"]
     ):
