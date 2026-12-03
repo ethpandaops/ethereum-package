@@ -536,9 +536,19 @@ def run(plan, args={}):
             global_node_selectors,
             global_tolerations,
             args_with_right_defaults.port_publisher,
-            args_with_right_defaults.additional_services.index("xatu"),
+            [
+                service
+                for service in args_with_right_defaults.additional_services
+                if service
+                not in ["bootnodoor", "broadcaster", constants.BUILDOOR_SERVICE_NAME]
+            ].index("xatu"),
         )
-        prometheus_additional_metrics_jobs.extend(xatu_launcher.get_metrics_jobs())
+        prometheus_additional_metrics_jobs.extend(
+            xatu_launcher.get_metrics_jobs(
+                args_with_right_defaults.xatu_params,
+                args_with_right_defaults.mev_type != None,
+            )
+        )
 
     plan.print(
         "Launching participant network with {0} participants and the following network params {1}".format(

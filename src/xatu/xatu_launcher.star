@@ -243,7 +243,16 @@ def launch_collector(
     )
 
 
-def get_metrics_jobs():
+def get_metrics_jobs(xatu_params, mev_enabled):
+    names = [SERVER_SERVICE_NAME]
+    if (
+        xatu_params.cannon_enabled
+        or xatu_params.mimicry_enabled
+        or xatu_params.discovery_enabled
+        or (xatu_params.relay_monitor_enabled and mev_enabled)
+    ):
+        names.append(COLLECTOR_SERVICE_NAME)
+
     return [
         {
             "Name": name,
@@ -252,7 +261,7 @@ def get_metrics_jobs():
             "Labels": {"service": name},
             "ScrapeInterval": "15s",
         }
-        for name in [SERVER_SERVICE_NAME, COLLECTOR_SERVICE_NAME]
+        for name in names
     ]
 
 
