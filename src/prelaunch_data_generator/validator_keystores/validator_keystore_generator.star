@@ -24,6 +24,8 @@ PRYSM_DIRNAME = "prysm"
 TEKU_KEYS_DIRNAME = "teku-keys"
 TEKU_SECRETS_DIRNAME = "teku-secrets"
 
+PQ_KEYS_DIRNAME = "pq-keys"
+
 KEYSTORE_GENERATION_FINISHED_FILEPATH_FORMAT = "/tmp/keystores_generated-{0}-{1}"
 
 SERVICE_NAME_PREFIX = "validator-key-generation-"
@@ -101,7 +103,20 @@ def get_config(files_artifact_mountpoints, docker_cache_params):
 # Generates keystores for the given number of nodes from the given mnemonic, where each keystore contains approximately
 #
 # 	num_keys / num_nodes keys
-def generate_validator_keystores(plan, mnemonic, participants, docker_cache_params):
+def pq_keystores_cmd(mnemonic, pq_chain_id, output_dirpath, start_index, stop_index):
+    return '{0} pq-keys --mnemonic "{1}" --chain-id {2} --source-min {3} --source-max {4} --vrf=false --xmss-cache=false --out-loc {5}'.format(
+        KEYSTORES_GENERATION_TOOL_NAME,
+        mnemonic,
+        pq_chain_id,
+        start_index,
+        stop_index,
+        output_dirpath + PQ_KEYS_DIRNAME,
+    )
+
+
+def generate_validator_keystores(
+    plan, mnemonic, participants, docker_cache_params, pq_chain_id=None
+):
     service_name = launch_prelaunch_data_generator(
         plan, {}, "cl-validator-keystore", docker_cache_params
     )
@@ -129,6 +144,12 @@ def generate_validator_keystores(plan, mnemonic, participants, docker_cache_para
         )
         all_output_dirpaths.append(output_dirpath)
         all_sub_command_strs.append(generate_keystores_cmd)
+        if pq_chain_id != None:
+            all_sub_command_strs.append(
+                pq_keystores_cmd(
+                    mnemonic, pq_chain_id, output_dirpath, start_index, stop_index
+                )
+            )
 
         teku_permissions_cmd = "chmod 0777 -R " + output_dirpath + TEKU_KEYS_DIRNAME
         raw_secret_permissions_cmd = (
@@ -229,7 +250,7 @@ def generate_validator_keystores(plan, mnemonic, participants, docker_cache_para
 
 # this is like above but runs things in parallel - for large networks that run on k8s or gigantic dockers
 def generate_validator_keystores_in_parallel(
-    plan, mnemonic, participants, docker_cache_params
+    plan, mnemonic, participants, docker_cache_params, pq_chain_id=None
 ):
     service_names = launch_prelaunch_data_generator_parallel(
         plan,
@@ -256,13 +277,19 @@ def generate_validator_keystores_in_parallel(
         )
         finished_files_to_verify.append(generation_finished_filepath)
 
-        generate_keystores_cmd = 'nohup {0} keystores --insecure --prysm-pass {1} --out-loc {2} --source-mnemonic "{3}" --source-min {4} --source-max {5} && touch {6}'.format(
+        generate_keystores_cmd = 'nohup {0} keystores --insecure --prysm-pass {1} --out-loc {2} --source-mnemonic "{3}" --source-min {4} --source-max {5}{6} && touch {7}'.format(
             KEYSTORES_GENERATION_TOOL_NAME,
             PRYSM_PASSWORD,
             output_dirpath,
             mnemonic,
             start_index,
             stop_index,
+            ""
+            if pq_chain_id == None
+            else " && "
+            + pq_keystores_cmd(
+                mnemonic, pq_chain_id, output_dirpath, start_index, stop_index
+            ),
             generation_finished_filepath,
         )
         teku_permissions_cmd = (
