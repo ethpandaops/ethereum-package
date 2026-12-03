@@ -56,22 +56,6 @@ def get_config(
         ]
     )
 
-    if (
-        network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH
-        and remote_signer_context == None
-    ):
-        cmd.extend(
-            [
-                "--pq-seed-mnemonic-file="
-                + shared_utils.path_join(
-                    constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER,
-                    node_keystore_files.pq_mnemonic_relative_filepath,
-                ),
-                "--pq-seed-account-min={0}".format(node_keystore_files.key_start_index),
-                "--pq-seed-account-max={0}".format(node_keystore_files.key_stop_index),
-            ]
-        )
-
     if remote_signer_context == None:
         cmd.extend(
             [

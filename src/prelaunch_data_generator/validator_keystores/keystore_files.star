@@ -8,9 +8,6 @@ def new_keystore_files(
     prysm_relative_dirpath,
     teku_keys_relative_dirpath,
     teku_secrets_relative_dirpath,
-    pq_mnemonic_relative_filepath,
-    key_start_index,
-    key_stop_index,
 ):
     return struct(
         files_artifact_uuid=files_artifact_uuid,
@@ -22,8 +19,4 @@ def new_keystore_files(
         prysm_relative_dirpath=prysm_relative_dirpath,
         teku_keys_relative_dirpath=teku_keys_relative_dirpath,
         teku_secrets_relative_dirpath=teku_secrets_relative_dirpath,
-        pq_mnemonic_relative_filepath=pq_mnemonic_relative_filepath,
-        # Range of mnemonic key indexes held by this node, the stop index is exclusive
-        key_start_index=key_start_index,
-        key_stop_index=key_stop_index,
     )

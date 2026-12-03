@@ -214,15 +214,6 @@ def get_beacon_config(
     runs_validator = node_keystore_files != None and not participant.use_separate_vc
 
     if is_pq:
-        if runs_validator:
-            cmd.append(
-                "--pq-mnemonic-file="
-                + shared_utils.path_join(
-                    constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER,
-                    node_keystore_files.pq_mnemonic_relative_filepath,
-                )
-            )
-
         if runs_validator and network_params.vrf_state_url != "":
             cmd.append("--vrf-state-url=" + network_params.vrf_state_url)
 

@@ -986,10 +986,7 @@ network_params:
   # <mnemonic fingerprint>-<network_id>-<validator|builder>.bin files with 64
   # bytes per key index. The keys are derived from the mnemonic with ERC-8517,
   # at m/5326/3600/<network_id>/<role>/<index>, so they differ between network
-  # ids. Validator clients that support it (ethlambda, grandine, lodestar,
-  # nimbus and teku) are handed the mnemonic to derive the same keys; the
-  # others still derive theirs from the BLS keystores and do not match such a
-  # genesis. Only the needed range is fetched; keys that are missing, such
+  # ids. Only the needed range is fetched; keys that are missing, such
   # as those of another mnemonic or beyond the end of the file, are derived.
   # A VRF root covers the 2^31 leaves of its tree, about an hour of CPU time
   # per key, so more than a handful of validators need precomputed keys

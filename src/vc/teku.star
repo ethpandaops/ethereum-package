@@ -57,13 +57,7 @@ def get_config(
     ]
 
     if network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH:
-        cmd.append(
-            "--Xvalidators-pq-mnemonic-file="
-            + shared_utils.path_join(
-                constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER,
-                node_keystore_files.pq_mnemonic_relative_filepath,
-            )
-        )
+        cmd.append("--Xvalidators-pq-keys-derived-from-bls-key=true")
         if network_params.vrf_state_url != "":
             cmd.append("--Xvalidators-pq-vrf-state-url=" + network_params.vrf_state_url)
         if network_params.xmss_cache_url != "":
