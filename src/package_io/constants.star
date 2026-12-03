@@ -110,13 +110,10 @@ BUILDOOR_SERVICE_NAME = "buildoor"
 BUILDOOR_API_PORT = 8080
 DEFAULT_DORA_IMAGE = "ethpandaops/dora:master"
 DEFAULT_DORA_PQ_IMAGE = "ethpandaops/dora:pq"
-DEFAULT_XMSS_PUBKEY_URL = "https://pq-keys.ethpandaops.io/public/v1/kurtosis/10000"
-DEFAULT_XMSS_CACHE_URL = (
-    "https://pq-keys.ethpandaops.io/public/v1/kurtosis/10000/b9dec4e1daa17dfe.xmss"
-)
-DEFAULT_VRF_STATE_URL = (
-    "https://pq-keys.ethpandaops.io/public/v1/kurtosis/10000/b9dec4e1daa17dfe.vrf"
-)
+DEFAULT_NETWORK_ID = "3151908"
+DEFAULT_XMSS_PUBKEY_URL = "https://pq-keys.ethpandaops.io/public/v2/kurtosis/1000"
+DEFAULT_XMSS_CACHE_URL = "https://pq-keys.ethpandaops.io/public/v2/kurtosis/1000/04b1a557269e5e1b-3151908-validator.xmss"
+DEFAULT_VRF_STATE_URL = "https://pq-keys.ethpandaops.io/public/v2/kurtosis/1000/04b1a557269e5e1b-3151908-validator.vrf"
 DEFAULT_CHECKPOINTZ_IMAGE = "ethpandaops/checkpointz:latest"
 DEFAULT_SPAMOOR_IMAGE = "ethpandaops/spamoor:master"
 DEFAULT_DISRUPTOOR_IMAGE = "ethpandaops/disruptoor:latest"

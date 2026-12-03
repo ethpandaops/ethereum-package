@@ -538,12 +538,14 @@ def input_parser(plan, input_args):
             result["network_params"]["vrf_state_url"] == ""
             and result["network_params"]["preregistered_validator_keys_mnemonic"]
             == constants.DEFAULT_MNEMONIC
+            and result["network_params"]["network_id"] == constants.DEFAULT_NETWORK_ID
         ):
             result["network_params"]["vrf_state_url"] = constants.DEFAULT_VRF_STATE_URL
         if (
             result["network_params"]["xmss_cache_url"] == ""
             and result["network_params"]["preregistered_validator_keys_mnemonic"]
             == constants.DEFAULT_MNEMONIC
+            and result["network_params"]["network_id"] == constants.DEFAULT_NETWORK_ID
         ):
             result["network_params"][
                 "xmss_cache_url"
@@ -1894,7 +1896,7 @@ def default_input_args(input_args):
 def default_network_params():
     return {
         "network": "kurtosis",
-        "network_id": "3151908",
+        "network_id": constants.DEFAULT_NETWORK_ID,
         "deposit_contract_address": "0x00000000219ab540356cBB839Cbe05303d7705Fa",
         "seconds_per_slot": 12,
         "slot_duration_ms": 12000,
@@ -1990,7 +1992,7 @@ def default_network_params():
 def default_minimal_network_params():
     return {
         "network": "kurtosis",
-        "network_id": "3151908",
+        "network_id": constants.DEFAULT_NETWORK_ID,
         "deposit_contract_address": "0x00000000219ab540356cBB839Cbe05303d7705Fa",
         "seconds_per_slot": 6,
         "slot_duration_ms": 6000,

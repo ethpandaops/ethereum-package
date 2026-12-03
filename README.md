@@ -982,14 +982,18 @@ network_params:
   pq_fork_epoch: 18446744073709551615
 
   # Base URL holding precomputed leanXMSS public keys and VRF roots for the
-  # validator mnemonics, as <mnemonic fingerprint>.bin files with 64 bytes per
-  # key index. Only the needed range is fetched; keys that are missing, such
+  # validator mnemonics, as
+  # <mnemonic fingerprint>-<network_id>-<validator|builder>.bin files with 64
+  # bytes per key index. The keys are derived from the mnemonic with ERC-8517,
+  # at m/5326/3600/<network_id>/<role>/<index>, so they differ between network
+  # ids. Only the needed range is fetched; keys that are missing, such
   # as those of another mnemonic or beyond the end of the file, are derived.
   # A VRF root covers the 2^31 leaves of its tree, about an hour of CPU time
   # per key, so more than a handful of validators need precomputed keys
   # Defaults to "", which on a pq network resolves to
-  # https://pq-keys.ethpandaops.io/public/v1/kurtosis/10000
-  # holding the first 10000 keys of the default mnemonic
+  # https://pq-keys.ethpandaops.io/public/v2/kurtosis/1000
+  # holding the first 1000 keys of the default mnemonic on the default
+  # network_id
   xmss_pubkey_url: ""
 
   # Number of attestation subnets on a pq network (ATTESTATION_SUBNET_COUNT_PQ)
@@ -1002,9 +1006,9 @@ network_params:
   # validators from it instead of hashing each tree in full, which takes
   # minutes per validator. Passed to consensoor, grandine, lighthouse, lodestar
   # and nimbus
-  # Defaults to "", which on a pq network with the default mnemonic resolves to
-  # the states of its first 10000 keys at
-  # https://pq-keys.ethpandaops.io/public/v1/kurtosis/10000/b9dec4e1daa17dfe.vrf
+  # Defaults to "", which on a pq network with the default mnemonic and
+  # network_id resolves to the states of its first 1000 keys at
+  # https://pq-keys.ethpandaops.io/public/v2/kurtosis/1000/04b1a557269e5e1b-3151908-validator.vrf
   vrf_state_url: ""
 
   # URL of a file of precomputed leanXMSS tree caches, 14696 bytes per
@@ -1016,9 +1020,9 @@ network_params:
   # Passed to consensoor, ethlambda, grandine, lighthouse and lodestar as
   # --xmss-cache-url (--xmssCacheUrl for lodestar) and to teku as
   # --Xvalidators-pq-xmss-cache-url. Nimbus and prysm have no such flag yet.
-  # Defaults to "", which on a pq network with the default mnemonic means the
-  # caches of its first 10000 keys at
-  # https://pq-keys.ethpandaops.io/public/v1/kurtosis/10000/b9dec4e1daa17dfe.xmss
+  # Defaults to "", which on a pq network with the default mnemonic and
+  # network_id means the caches of its first 1000 keys at
+  # https://pq-keys.ethpandaops.io/public/v2/kurtosis/1000/04b1a557269e5e1b-3151908-validator.xmss
   xmss_cache_url: ""
 
   # Staggered aggregation on a pq network. Aggregators stop collecting
