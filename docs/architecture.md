@@ -59,7 +59,7 @@ All EL clients require both a genesis file and a JWT secret. The exact format of
 
 CL clients, like EL clients also have a genesis and config files that they need. This is created at the same time as the EL genesis files.
 
-Then the validator keys are generated. A tool called [eth2-val-tools](https://github.com/protolambda/eth2-val-tools) is used to generate the keys. The keys are then stored as a file artifact.
+Then the validator keys are generated. A tool called [eth2-val-tools](https://github.com/ethpandaops/eth2-val-tools) is used to generate the keys. The keys are then stored as a file artifact.
 
 ### Starting EL clients
 
