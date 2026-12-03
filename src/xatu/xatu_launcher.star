@@ -158,8 +158,7 @@ def launch(
     )
 
 
-def launch_collector(
-    plan,
+def get_collector_config(
     xatu,
     xatu_params,
     network_params,
@@ -167,8 +166,6 @@ def launch_collector(
     participants,
     mev_endpoints,
     mev_endpoint_names,
-    global_node_selectors,
-    global_tolerations,
 ):
     started = [
         p for p in participants if p.cl_context != None and p.cl_context.enr != ""
@@ -229,13 +226,17 @@ def launch_collector(
         or template_data.get("DiscoveryBootNodes")
         or template_data.get("Relays")
     ):
-        return
+        return None
 
+    return struct(image=image, template_data=template_data)
+
+
+def launch_collector(plan, collector, global_node_selectors, global_tolerations):
     add_xatu_service(
         plan,
         COLLECTOR_SERVICE_NAME,
-        image,
-        template_data,
+        collector.image,
+        collector.template_data,
         {},
         {},
         global_node_selectors,
@@ -243,26 +244,14 @@ def launch_collector(
     )
 
 
-def get_metrics_jobs(xatu_params, mev_enabled):
-    names = [SERVER_SERVICE_NAME]
-    if (
-        xatu_params.cannon_enabled
-        or xatu_params.mimicry_enabled
-        or xatu_params.discovery_enabled
-        or (xatu_params.relay_monitor_enabled and mev_enabled)
-    ):
-        names.append(COLLECTOR_SERVICE_NAME)
-
-    return [
-        {
-            "Name": name,
-            "Endpoint": "{0}:{1}".format(name, METRICS_PORT_NUMBER),
-            "MetricsPath": "/metrics",
-            "Labels": {"service": name},
-            "ScrapeInterval": "15s",
-        }
-        for name in names
-    ]
+def get_metrics_job(service_name):
+    return {
+        "Name": service_name,
+        "Endpoint": "{0}:{1}".format(service_name, METRICS_PORT_NUMBER),
+        "MetricsPath": "/metrics",
+        "Labels": {"service": service_name},
+        "ScrapeInterval": "15s",
+    }
 
 
 def add_xatu_service(
