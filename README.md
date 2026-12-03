@@ -880,7 +880,8 @@ network_params:
   deploy_eip8282_contracts: true
 
   # Whether to include the EIP-8483 validator and builder PQ registration
-  # predeploys in genesis when Heze is scheduled
+  # predeploys in genesis when Heze is scheduled (requires
+  # ethereum-genesis-generator >= 6.2.11)
   # Defaults to true
   deploy_eip8483_contracts: true
 
@@ -1862,7 +1863,7 @@ slashoor_params:
 # Ethereum genesis generator params
 ethereum_genesis_generator_params:
   # The image to use for ethereum genesis generator
-  image: ethpandaops/ethereum-genesis-generator:6.2.10
+  image: ethpandaops/ethereum-genesis-generator:6.2.11
   # Pass custom environment variables to the genesis generator (e.g. MY_VAR: my_value)
   extra_env: {}
 
