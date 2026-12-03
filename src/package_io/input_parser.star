@@ -1454,7 +1454,12 @@ def parse_network_params(plan, input_args):
     result["fast_forward"] = resolve_fast_forward(
         fast_forward_params,
         result["network_params"],
-        struct(**result["docker_cache_params"]),
+        struct(
+            **(
+                get_default_docker_cache_params()
+                | input_args.get("docker_cache_params", {})
+            )
+        ),
     )
 
     # Only the deep-reorg playbook removes the runs partition, so without assertoor the runs stay apart for good and

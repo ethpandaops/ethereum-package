@@ -759,7 +759,7 @@ def publish(
             store=[StoreSpec(src=REPORT_DIR, name=INSERT_REPORT_ARTIFACT)],
             wait="15m",
         )
-        prune_payloads(plan, [WORKER_SERVICE_NAME])
+        prune_payloads(plan, fast_forward, [WORKER_SERVICE_NAME])
         return
 
     check_participants(participants)
@@ -867,12 +867,13 @@ def publish(
     )
     prune_payloads(
         plan,
+        fast_forward,
         [WORKER_SERVICE_NAME] + ([WORKER_B_SERVICE_NAME] if runs != None else []),
     )
 
 
 # Beacon nodes now hold the history and feed their own ELs, so no generated payload is read again.
-def prune_payloads(plan, workers):
+def prune_payloads(plan, fast_forward, workers):
     plan.run_sh(
         name="ff-prune-payloads",
         description="Dropping the generated payloads from the timeskip workers",
@@ -969,16 +970,18 @@ def apply_runs_partition(plan, fast_forward, name):
                 "u={0}".format(disruptoor_url(fast_forward)),
                 "p='{0}'".format(json.encode(runs_partition(fast_forward))),
                 "n=0; until curl -fsS -o /dev/null $u/v1/healthz; do n=$((n+1)); [ $n -lt 60 ]; sleep 1; done",
+                # Kurtosis wraps the script, so it ends on a status rather than calling exit.
+                "ok=0",
                 "for i in 1 2 3 4 5 6 7 8 9 10; do",
                 "  curl -fsS -D /tmp/h -o /tmp/s $u/v1/state",
                 "  etag=$(sed -n 's/^[Ee][Tt][Aa][Gg]: *//p' /tmp/h | tr -d '\\r')",
                 "  jq --argjson p \"$p\" '.partitions = ([(.partitions // [])[] | select(.name != $p.name)] + [$p])' /tmp/s > /tmp/n",
                 "  code=$(curl -sS -o /tmp/r -w '%{http_code}' -X PUT -H 'Content-Type: application/json' -H \"If-Match: $etag\" --data @/tmp/n $u/v1/state)",
-                '  case "$code" in 2??) echo "partition {0} applied"; exit 0;; 412) sleep 1;; *) cat /tmp/r; exit 1;; esac'.format(
+                '  case "$code" in 2??) echo "partition {0} applied"; ok=1; break;; 412) sleep 1;; *) cat /tmp/r; break;; esac'.format(
                     RUNS_PARTITION_NAME
                 ),
                 "done",
-                "exit 1",
+                '[ "$ok" = 1 ]',
             ]
         ),
         wait="3m",
