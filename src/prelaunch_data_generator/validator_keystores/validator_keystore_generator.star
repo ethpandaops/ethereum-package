@@ -22,6 +22,7 @@ NIMBUS_KEYS_DIRNAME = "nimbus-keys"
 PRYSM_DIRNAME = "prysm"
 
 TEKU_KEYS_DIRNAME = "teku-keys"
+PQ_MNEMONIC_FILENAME = "pq-mnemonic.txt"
 TEKU_SECRETS_DIRNAME = "teku-secrets"
 
 KEYSTORE_GENERATION_FINISHED_FILEPATH_FORMAT = "/tmp/keystores_generated-{0}-{1}"
@@ -101,6 +102,12 @@ def get_config(files_artifact_mountpoints, docker_cache_params):
 # Generates keystores for the given number of nodes from the given mnemonic, where each keystore contains approximately
 #
 # 	num_keys / num_nodes keys
+def write_pq_mnemonic_cmd(mnemonic, output_dirpath):
+    return "printf '%s' \"{0}\" > {1}{2}".format(
+        mnemonic, output_dirpath, PQ_MNEMONIC_FILENAME
+    )
+
+
 def generate_validator_keystores(plan, mnemonic, participants, docker_cache_params):
     service_name = launch_prelaunch_data_generator(
         plan, {}, "cl-validator-keystore", docker_cache_params
@@ -136,6 +143,7 @@ def generate_validator_keystores(plan, mnemonic, participants, docker_cache_para
         )
         all_sub_command_strs.append(teku_permissions_cmd)
         all_sub_command_strs.append(raw_secret_permissions_cmd)
+        all_sub_command_strs.append(write_pq_mnemonic_cmd(mnemonic, output_dirpath))
 
         running_total_validator_count += participant.validator_count
 
@@ -186,6 +194,9 @@ def generate_validator_keystores(plan, mnemonic, participants, docker_cache_para
             shared_utils.path_join(base_dirname_in_artifact, PRYSM_DIRNAME),
             shared_utils.path_join(base_dirname_in_artifact, TEKU_KEYS_DIRNAME),
             shared_utils.path_join(base_dirname_in_artifact, TEKU_SECRETS_DIRNAME),
+            shared_utils.path_join(base_dirname_in_artifact, PQ_MNEMONIC_FILENAME),
+            keystore_start_index,
+            keystore_stop_index,
         )
 
         keystore_files.append(to_add)
@@ -256,7 +267,7 @@ def generate_validator_keystores_in_parallel(
         )
         finished_files_to_verify.append(generation_finished_filepath)
 
-        generate_keystores_cmd = 'nohup {0} keystores --insecure --prysm-pass {1} --out-loc {2} --source-mnemonic "{3}" --source-min {4} --source-max {5} && touch {6}'.format(
+        generate_keystores_cmd = 'nohup {0} keystores --insecure --prysm-pass {1} --out-loc {2} --source-mnemonic "{3}" --source-min {4} --source-max {5} && {7} && touch {6}'.format(
             KEYSTORES_GENERATION_TOOL_NAME,
             PRYSM_PASSWORD,
             output_dirpath,
@@ -264,6 +275,7 @@ def generate_validator_keystores_in_parallel(
             start_index,
             stop_index,
             generation_finished_filepath,
+            write_pq_mnemonic_cmd(mnemonic, output_dirpath),
         )
         teku_permissions_cmd = (
             " && chmod 777 -R " + output_dirpath + "/" + TEKU_KEYS_DIRNAME
@@ -345,6 +357,9 @@ def generate_validator_keystores_in_parallel(
             shared_utils.path_join(base_dirname_in_artifact, PRYSM_DIRNAME),
             shared_utils.path_join(base_dirname_in_artifact, TEKU_KEYS_DIRNAME),
             shared_utils.path_join(base_dirname_in_artifact, TEKU_SECRETS_DIRNAME),
+            shared_utils.path_join(base_dirname_in_artifact, PQ_MNEMONIC_FILENAME),
+            keystore_start_index,
+            keystore_stop_index + 1,
         )
 
         keystore_files.append(to_add)

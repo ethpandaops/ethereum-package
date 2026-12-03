@@ -241,6 +241,23 @@ def get_beacon_config(
 
     if (
         network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH
+        and node_keystore_files != None
+        and not participant.use_separate_vc
+    ):
+        cmd.extend(
+            [
+                "--pq-seed-mnemonic-file="
+                + shared_utils.path_join(
+                    constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER,
+                    node_keystore_files.pq_mnemonic_relative_filepath,
+                ),
+                "--pq-seed-account-min={0}".format(node_keystore_files.key_start_index),
+                "--pq-seed-account-max={0}".format(node_keystore_files.key_stop_index),
+            ]
+        )
+
+    if (
+        network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH
         and network_params.vrf_state_url != ""
     ):
         cmd.append("--vrf-state-url=" + network_params.vrf_state_url)

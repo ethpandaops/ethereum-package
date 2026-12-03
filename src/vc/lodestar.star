@@ -60,7 +60,23 @@ def get_config(
         "--disableKeystoresThreadPool",
     ]
 
-    if remote_signer_context == None:
+    if (
+        remote_signer_context == None
+        and network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH
+    ):
+        mnemonic = network_params.preregistered_validator_keys_mnemonic
+        if vc_binary_artifact != None:
+            mnemonic = "'{0}'".format(mnemonic)
+        cmd.extend(
+            [
+                "--fromMnemonic=" + mnemonic,
+                "--mnemonicIndexes={0}..{1}".format(
+                    node_keystore_files.key_start_index,
+                    node_keystore_files.key_stop_index - 1,
+                ),
+            ]
+        )
+    elif remote_signer_context == None:
         cmd.extend(
             [
                 "--keystoresDir=" + validator_keys_dirpath,

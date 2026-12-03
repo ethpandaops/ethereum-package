@@ -93,6 +93,16 @@ def get_config(
         cmd.append("--gas-limit={0}".format(network_params.gas_limit))
 
     if network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH:
+        if remote_signer_context == None:
+            cmd.extend(
+                [
+                    "--pq-mnemonic='{0}'".format(
+                        network_params.preregistered_validator_keys_mnemonic
+                    ),
+                    "--pq-account-min={0}".format(node_keystore_files.key_start_index),
+                    "--pq-account-max={0}".format(node_keystore_files.key_stop_index),
+                ]
+            )
         if network_params.vrf_state_url != "":
             cmd.append("--vrf-state-url=" + network_params.vrf_state_url)
         if network_params.xmss_cache_url != "":
