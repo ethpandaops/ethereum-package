@@ -186,6 +186,13 @@ def add_reth(plan, fast_forward, el_cl_data, jwt_file, name=RETH_SERVICE_NAME):
                     application_protocol="http",
                     wait="60s",
                 ),
+                # The worker's transaction load sends through it.
+                "rpc": PortSpec(
+                    number=RPC_PORT,
+                    transport_protocol="TCP",
+                    application_protocol="http",
+                    wait="60s",
+                ),
             },
         ),
     )
