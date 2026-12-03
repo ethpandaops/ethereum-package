@@ -450,10 +450,10 @@ def main():
             wt = max(
                 [int(x["target_epoch"]) for x in r["signed_attestations"]], default=-1
             )
-            ot = max(
+            otgt = max(
                 [int(x["target_epoch"]) for x in o["signed_attestations"]], default=-1
             )
-            if wb < ob or wt < ot:
+            if wb < ob or wt < otgt:
                 low.append(r["pubkey"][:12])
         gates.check(
             "pre6 no cross-branch proposer conflicts; merged watermark covers B",
