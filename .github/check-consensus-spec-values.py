@@ -48,6 +48,7 @@ EXCLUDED_FIELDS = {
     "EIP7928_FORK_EPOCH",
     "EIP8198_FORK_EPOCH",
     "SLOT_DURATION_MS_EIP8198",
+    "MIN_BLOB_DATA_RETENTION_MS",
     "EIP8321_FORK_EPOCH",
     # Deposit contract - testnet-configurable
     "DEPOSIT_CHAIN_ID",
