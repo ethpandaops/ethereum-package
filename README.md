@@ -1039,6 +1039,12 @@ network_params:
   aggregate_due_bps_pq: 6000
   aggregator_delay_bps: 500
 
+  # Committee counts per slot on a pq network, each held for eight epochs before
+  # the next one applies, e.g. [4, 2, 1]. Entries are distinct powers of two the
+  # validator count can fill, the genesis generator refuses the list otherwise.
+  # Defaults to [], which keeps the static committee count
+  x_committee_counts: []
+
   # Temporary hack while FOCIL is kept separate from frames: disables the Heze
   # fork on the CL side (HEZE_FORK_EPOCH pinned to max uint64 in the CL config)
   # while the EL still activates bogota at heze_fork_epoch.

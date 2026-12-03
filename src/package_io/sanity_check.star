@@ -244,6 +244,7 @@ SUBCATEGORY_PARAMS = {
         "aggregation_cutoff_bps",
         "aggregate_due_bps_pq",
         "aggregator_delay_bps",
+        "x_committee_counts",
         "sync_message_due_bps_gloas",
         "contribution_due_bps_gloas",
         "payload_due_bps",

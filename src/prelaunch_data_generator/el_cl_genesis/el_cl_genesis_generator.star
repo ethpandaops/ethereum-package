@@ -199,6 +199,9 @@ def new_env_file_for_el_cl_genesis_data(
         "AggregationCutoffBps": network_params.aggregation_cutoff_bps,
         "AggregateDueBpsPq": network_params.aggregate_due_bps_pq,
         "AggregatorDelayBps": network_params.aggregator_delay_bps,
+        "XCommitteeCounts": ",".join(
+            [str(count) for count in network_params.x_committee_counts]
+        ),
         "SyncMessageDueBpsGloas": network_params.sync_message_due_bps_gloas,
         "ContributionDueBpsGloas": network_params.contribution_due_bps_gloas,
         "PayloadDueBps": network_params.payload_due_bps,

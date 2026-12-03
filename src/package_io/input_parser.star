@@ -964,6 +964,7 @@ def input_parser(plan, input_args):
             aggregation_cutoff_bps=result["network_params"]["aggregation_cutoff_bps"],
             aggregate_due_bps_pq=result["network_params"]["aggregate_due_bps_pq"],
             aggregator_delay_bps=result["network_params"]["aggregator_delay_bps"],
+            x_committee_counts=result["network_params"]["x_committee_counts"],
             frames_enabled=result["network_params"]["frames_enabled"],
             network=result["network_params"]["network"],
             min_validator_withdrawability_delay=result["network_params"][
@@ -1737,6 +1738,37 @@ def parse_network_params(plan, input_args):
                 "preregistered_validator_keys_mnemonic is empty or spaces it needs to be of non zero length"
             )
 
+    if result["network_params"]["pq_fork_epoch"] != constants.FAR_FUTURE_EPOCH:
+        pq_validator_count = (
+            actual_num_validators
+            + result["network_params"]["preregistered_validator_count"]
+        )
+        if (
+            pq_validator_count > constants.DEFAULT_XMSS_KEY_COUNT
+            and result["network_params"]["xmss_pubkey_url"] == ""
+            and result["network_params"]["preregistered_validator_keys_mnemonic"]
+            == constants.DEFAULT_MNEMONIC
+            and result["network_params"]["network_id"] == constants.DEFAULT_NETWORK_ID
+        ):
+            fail(
+                "the default pq key files hold the first {0} keys of the default mnemonic, but this network has {1} validators. Use at most {0} validators or set xmss_pubkey_url, vrf_state_url and xmss_cache_url to files that cover them".format(
+                    constants.DEFAULT_XMSS_KEY_COUNT, pq_validator_count
+                )
+            )
+
+        committee_counts = result["network_params"]["x_committee_counts"]
+        for index, count in enumerate(committee_counts):
+            if type(count) != "int" or count < 1 or (count & (count - 1)) != 0:
+                fail(
+                    "x_committee_counts entries must be powers of two, got {0}".format(
+                        count
+                    )
+                )
+            if count in committee_counts[:index]:
+                fail("x_committee_counts entry {0} is repeated".format(count))
+    elif len(result["network_params"]["x_committee_counts"]) > 0:
+        fail("x_committee_counts needs pq_fork_epoch: 0")
+
     if result["network_params"]["seconds_per_slot"] == 0:
         fail("seconds_per_slot is 0 needs to be > 0 ")
 
@@ -1941,6 +1973,7 @@ def default_network_params():
         "aggregation_cutoff_bps": 4000,
         "aggregate_due_bps_pq": 6000,
         "aggregator_delay_bps": 500,
+        "x_committee_counts": [],
         "frames_enabled": False,
         "network_sync_base_url": "https://snapshots.ethpandaops.io/",
         "force_snapshot_sync": False,
@@ -2037,6 +2070,7 @@ def default_minimal_network_params():
         "aggregation_cutoff_bps": 4000,
         "aggregate_due_bps_pq": 6000,
         "aggregator_delay_bps": 500,
+        "x_committee_counts": [],
         "frames_enabled": False,
         "network_sync_base_url": "https://snapshots.ethpandaops.io/",
         "force_snapshot_sync": False,
