@@ -95,7 +95,22 @@ def get_config(
     if is_pq and network_params.xmss_cache_url != "":
         cmd.append("--xmss-cache-url=" + network_params.xmss_cache_url)
 
-    if remote_signer_context == None:
+    if remote_signer_context == None and is_pq:
+        cmd.extend(
+            [
+                "--xmss-keys-dir="
+                + shared_utils.path_join(
+                    constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER,
+                    node_keystore_files.teku_keys_relative_dirpath,
+                ),
+                "--xmss-secrets-dir="
+                + shared_utils.path_join(
+                    constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER,
+                    node_keystore_files.teku_secrets_relative_dirpath,
+                ),
+            ]
+        )
+    elif remote_signer_context == None:
         cmd.extend(
             [
                 "--wallet-dir=" + validator_keys_dirpath,
