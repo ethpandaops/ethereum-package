@@ -47,7 +47,8 @@ def wall_slot_command(network_params, final_genesis_timestamp):
 # Generate GENERATE_AHEAD_SLOTS past the wall slot (an activating handover reaches further ahead), never past max_slot.
 def generate_command(fast_forward, network_params, final_genesis_timestamp):
     # A long history takes many slots to insert, and the drip needs generated blocks past the handover.
-    ahead = max_insert_gap(fast_forward)
+    # Headroom past the insert gap limit covers the handover lead the drip adds after insertion.
+    ahead = max_insert_gap(fast_forward) + HANDOVER_LEAD_SLOTS + GENERATE_AHEAD_SLOTS
     if fast_forward.handover_slot != None:
         ahead += fast_forward.handover_slot - fast_forward.genesis_slot
     command = "timeskip --ahead-slots={0}".format(ahead)
@@ -301,7 +302,11 @@ def insert_command(
         el_confirm_nodes(all_cl_contexts),
         node_specs(all_el_contexts, all_cl_contexts),
         report_name,
-        "" if max_gap == None else " --max-gap-slots={0}".format(max_gap),
+        ""
+        if max_gap == None
+        else " --max-gap-slots={0} --handover-lead-slots={1}".format(
+            max_gap, HANDOVER_LEAD_SLOTS
+        ),
     )
 
 
