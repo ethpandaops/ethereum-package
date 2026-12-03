@@ -140,7 +140,7 @@ def apply_ff_handover(config_args, cmd, exec_command, import_command, ff_handove
 
 
 # A second-run validator client signs again only once its own beacon node follows the first run: not syncing, not
-# optimistic, and finalized past the split, which the second run never did. A static busybox does the HTTP, since
+# optimistic, its EL online, and finalized past the split, which the second run never did. A static busybox does the HTTP, since
 # validator client images differ in their tools.
 def ff_sync_gate(gate):
     bb = FF_TOOLS_MOUNT + "/busybox"
@@ -149,14 +149,18 @@ def ff_sync_gate(gate):
             gate.beacon_url
         )
         + "while :; do "
-        + "s=$({0} wget -qO- {1}/eth/v1/node/syncing 2>/dev/null | {0} tr -d ' \\n'); ".format(
+        + "s=$({0} wget -qO- {1}/eth/v1/node/syncing 2>/dev/null | {0} tr -d ' \\t\\r\\n'); ".format(
             bb, gate.beacon_url
         )
-        + 'e=$({0} wget -qO- {1}/eth/v1/beacon/states/head/finality_checkpoints 2>/dev/null | {0} tr -d \' \\n\' | {0} sed -n \'s/.*"finalized":{{"epoch":"\\([0-9]*\\)".*/\\1/p\'); '.format(
+        # The finalized epoch, wherever "epoch" sits among the checkpoint's keys.
+        + 'e=$({0} wget -qO- {1}/eth/v1/beacon/states/head/finality_checkpoints 2>/dev/null | {0} tr -d \' \\t\\r\\n\' | {0} sed -n \'s/.*"finalized":{{[^}}]*"epoch":"\\([0-9]*\\)".*/\\1/p\'); '.format(
             bb, gate.beacon_url
         )
-        + 'case "$s" in *\'"is_syncing":false\'*\'"is_optimistic":false\'*|*\'"is_optimistic":false\'*\'"is_syncing":false\'*) '
-        + '[ -n "$e" ] && [ "$e" -ge {0} ] && break;; esac; '.format(
+        # Each flag must be reported, and false, in any order.
+        + 'case "$s" in *\'"is_syncing":false\'*) '
+        + 'case "$s" in *\'"is_optimistic":false\'*) '
+        + 'case "$s" in *\'"el_offline":false\'*) '
+        + '[ -n "$e" ] && [ "$e" -ge {0} ] && break;; esac;; esac;; esac; '.format(
             gate.min_finalized_epoch
         )
         + "sleep 6; done; "

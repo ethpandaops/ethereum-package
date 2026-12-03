@@ -864,7 +864,7 @@ def input_parser(plan, input_args):
                     else result["checkpoint_sync_enabled"]
                 ),
                 skip_start=participant["skip_start"],
-                ff_branch=participant["ff_branch"],
+                ff_role=participant["ff_role"],
                 ff_run=participant["ff_run"],
             )
             for participant in result["participants"]
@@ -1452,8 +1452,20 @@ def parse_network_params(plan, input_args):
     for key, value in input_args.get("fast_forward", {}).items():
         fast_forward_params[key] = value
     result["fast_forward"] = resolve_fast_forward(
-        fast_forward_params, result["network_params"]
+        fast_forward_params,
+        result["network_params"],
+        struct(**result["docker_cache_params"]),
     )
+
+    # Only the deep-reorg playbook removes the runs partition, so without assertoor the runs stay apart for good and
+    # the second run's validator clients never start.
+    if (
+        result["fast_forward"].runs != None
+        and "assertoor" not in result["additional_services"]
+    ):
+        fail(
+            "fast_forward.runs needs assertoor in additional_services: its deep-reorg playbook heals the partition"
+        )
 
     total_participant_count = 0
     actual_num_validators = 0
@@ -2140,7 +2152,8 @@ def get_default_fast_forward_params():
         # Storage-writing transactions in every generated block from the split on (or slot 1), sent by timeskip from
         # the genesis-funded accounts: {gas_per_block: 30000000, tx_gas: 10000000, senders: 8}.
         "load": None,
-        # The assertoor playbook added to assertoor's tests for fast_forward.runs when assertoor is enabled.
+        # The assertoor playbook added to assertoor's tests for fast_forward.runs; the default needs assertoor's
+        # fast-forward-deep-reorg playbook on master (ethpandaops/assertoor#254).
         "playbook": "https://raw.githubusercontent.com/ethpandaops/assertoor/master/playbooks/dev/fast-forward-deep-reorg.yaml",
     }
 
@@ -2216,15 +2229,28 @@ def fast_forward_disabled(fast_forward):
         checkpoint_sync_url=None,
         image=fast_forward["image"],
         el_image=fast_forward["el_image"],
+        busybox_image=fast_forward["busybox_image"],
+        curl_image=fast_forward["curl_image"],
         disruptoor_url=None,
         playbook=None,
         tx_load=None,
-        partition=None,
+        runs=None,
     )
 
 
 # Resolve `until` into the target state and the generated-history end; later scheduled forks activate live.
-def resolve_fast_forward(fast_forward, network_params):
+# Helper images fast_forward runs besides timeskip and its builder EL.
+FAST_FORWARD_BUSYBOX_IMAGE = "busybox:1.37.0-musl"
+FAST_FORWARD_CURL_IMAGE = "badouralix/curl-jq"
+
+
+def resolve_fast_forward(fast_forward, network_params, docker_cache_params):
+    fast_forward["busybox_image"] = FAST_FORWARD_BUSYBOX_IMAGE
+    fast_forward["curl_image"] = FAST_FORWARD_CURL_IMAGE
+    for key in ("image", "el_image", "busybox_image", "curl_image"):
+        fast_forward[key] = shared_utils.docker_cache_image_calc(
+            docker_cache_params, fast_forward[key]
+        )
     if not fast_forward["enabled"]:
         return fast_forward_disabled(fast_forward)
     if network_params["network"] != constants.NETWORK_NAME.kurtosis:
@@ -2320,6 +2346,8 @@ def resolve_fast_forward(fast_forward, network_params):
     if state == FAST_FORWARD_ACTIVATING:
         if fast_forward.get("runs") != None:
             fail("fast_forward.runs needs until.state: finalized")
+        if fast_forward.get("load") != None:
+            fail("fast_forward.load needs until.state: finalized or justified")
         return resolve_activating(
             fast_forward,
             network_params,
@@ -2387,16 +2415,25 @@ def resolve_fast_forward(fast_forward, network_params):
         else None,
         image=fast_forward["image"],
         el_image=fast_forward["el_image"],
+        busybox_image=fast_forward["busybox_image"],
+        curl_image=fast_forward["curl_image"],
         disruptoor_url=fast_forward.get("disruptoor_url"),
         playbook=fast_forward["playbook"],
-        tx_load=resolve_load(fast_forward.get("load")),
-        partition=resolve_runs(
+        tx_load=resolve_load(
+            fast_forward.get("load"),
+            min(network_params["genesis_gaslimit"], network_params["gas_limit"]),
+        ),
+        runs=resolve_runs(
             fast_forward, state, history, target_epoch, end_epoch, slots_per_epoch
         ),
     )
 
 
-def resolve_load(params):
+# The largest transaction gas limit an EL accepts (EIP-7825).
+FAST_FORWARD_MAX_TX_GAS = 16777216
+
+
+def resolve_load(params, gas_limit):
     if params == None:
         return None
     if type(params) != "dict":
@@ -2411,10 +2448,27 @@ def resolve_load(params):
     gas_per_block = params.get("gas_per_block", 0)
     if type(gas_per_block) != "int" or gas_per_block <= 0:
         fail("fast_forward.load.gas_per_block must be a positive integer")
+    # Above the EIP-1559 target the base fee rises every block for the whole run.
+    if gas_per_block > gas_limit // 2:
+        fail(
+            "fast_forward.load.gas_per_block {0} is above half the gas limit ({1}); the base fee would rise every block".format(
+                gas_per_block, gas_limit // 2
+            )
+        )
+    tx_gas = params.get("tx_gas", 10000000)
+    if type(tx_gas) != "int" or tx_gas <= 0 or tx_gas > FAST_FORWARD_MAX_TX_GAS:
+        fail(
+            "fast_forward.load.tx_gas must be a positive integer of at most {0}".format(
+                FAST_FORWARD_MAX_TX_GAS
+            )
+        )
+    senders = params.get("senders", 8)
+    if type(senders) != "int" or senders <= 0:
+        fail("fast_forward.load.senders must be a positive integer")
     return struct(
         gas_per_block=gas_per_block,
-        tx_gas=params.get("tx_gas", 10000000),
-        senders=params.get("senders", 8),
+        tx_gas=tx_gas,
+        senders=senders,
     )
 
 
@@ -2478,7 +2532,7 @@ def resolve_runs(
         fork=names[1],
         split_epoch=split_epoch,
         split_slot=split_epoch * slots_per_epoch,
-        b_last_slot=(split_epoch + epochs) * slots_per_epoch - 1,
+        fork_last_slot=(split_epoch + epochs) * slots_per_epoch - 1,
     )
 
 
@@ -2554,10 +2608,12 @@ def resolve_activating(
         else None,
         image=fast_forward["image"],
         el_image=fast_forward["el_image"],
+        busybox_image=fast_forward["busybox_image"],
+        curl_image=fast_forward["curl_image"],
         disruptoor_url=None,
         playbook=None,
         tx_load=None,
-        partition=None,
+        runs=None,
     )
 
 
@@ -2590,12 +2646,12 @@ FF_RUN_LABEL = "ethereum-package.ff-run"
 
 # Labels every participant's services with its run, and keeps the second run's ELs peerless.
 def apply_ff_run_defaults(participant, index, fast_forward):
-    runs = fast_forward.partition if fast_forward.enabled else None
+    runs = fast_forward.runs if fast_forward.enabled else None
     run = participant["ff_run"]
     if runs == None:
         if run != "":
             fail("ff_run needs fast_forward.runs")
-        participant["ff_branch"] = "a"
+        participant["ff_role"] = "main"
         return
     if run == "":
         run = runs.main
@@ -2606,7 +2662,7 @@ def apply_ff_run_defaults(participant, index, fast_forward):
             )
         )
     participant["ff_run"] = run
-    participant["ff_branch"] = "a" if run == runs.main else "b"
+    participant["ff_role"] = "main" if run == runs.main else "fork"
     for key in ("el_extra_labels", "cl_extra_labels", "vc_extra_labels"):
         participant[key] = participant[key] | {FF_RUN_LABEL: run}
     if run == runs.main:

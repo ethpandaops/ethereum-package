@@ -1025,8 +1025,8 @@ def run(plan, args={}):
             plan,
             args_with_right_defaults.fast_forward,
             # B's beacon nodes stay on their branch until the heal.
-            fast_forward.on_branch(
-                all_cl_contexts, args_with_right_defaults.participants, "a"
+            fast_forward.on_role(
+                all_cl_contexts, args_with_right_defaults.participants, "main"
             ),
             HTTP_PORT_ID_FOR_FACT,
         )
@@ -1313,7 +1313,7 @@ def run(plan, args={}):
                 static_files.ASSERTOOR_CONFIG_TEMPLATE_FILEPATH
             )
             assertoor_params = args_with_right_defaults.assertoor_params
-            if args_with_right_defaults.fast_forward.partition != None:
+            if args_with_right_defaults.fast_forward.runs != None:
                 # The deep-reorg playbook takes over from the bootstrap: gates, heal, release of the second run.
                 assertoor_params.tests.append(
                     fast_forward.deep_reorg_test(
@@ -1377,11 +1377,8 @@ def run(plan, args={}):
             )
             plan.print("Successfully launched spamoor")
         elif additional_service == "disruptoor":
-            if (
-                args_with_right_defaults.fast_forward.partition != None
-                or args_with_right_defaults.fast_forward.disruptoor_url != None
-            ):
-                # fast_forward.runs already launched one, or uses the one at disruptoor_url.
+            if args_with_right_defaults.fast_forward.runs != None:
+                # fast_forward.runs already launched it with these params, or uses the one at disruptoor_url.
                 continue
             plan.print("Launching disruptoor")
             disruptoor.launch_disruptoor(

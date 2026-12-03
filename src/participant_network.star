@@ -674,7 +674,16 @@ def launch_participant_network(
             all_cl_contexts,
             args_with_right_defaults.participants,
             total_number_of_validator_keys,
-            args_with_right_defaults.disruptoor_params.image,
+            struct(
+                params=args_with_right_defaults.disruptoor_params,
+                global_node_selectors=global_node_selectors,
+                global_tolerations=global_tolerations,
+                port_publisher=args_with_right_defaults.port_publisher,
+                index=args_with_right_defaults.additional_services.index("disruptoor")
+                if "disruptoor" in args_with_right_defaults.additional_services
+                else 0,
+                docker_cache_params=args_with_right_defaults.docker_cache_params,
+            ),
         )
 
     # add vc's in parallel to speed package execution
@@ -690,6 +699,7 @@ def launch_participant_network(
             args_with_right_defaults.participants,
             validator_data,
         )
+        fast_forward.confirm_delivered(plan)
 
     # Create VC contexts ordered by participant index
     vc_contexts_temp = {}

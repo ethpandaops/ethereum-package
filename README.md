@@ -1775,8 +1775,8 @@ fast_forward:
   # Deep-reorg testing (EIP-8252): two generated runs from a shared prefix. From split_epoch on, the validators of
   # the first run's participants build and finalize it, and those of the second run's participants (ff_run) build
   # another, epochs long, that never finalizes. Each run has its own timeskip worker. The second run's nodes import
-  # it isolated by a disruptoor cl_p2p partition; with assertoor in additional_services, the
-  # fast-forward-deep-reorg playbook then checks them, clears the partition, and checks that every second-run EL
+  # it isolated by a disruptoor cl_p2p partition; the fast-forward-deep-reorg playbook (assertoor must be in
+  # additional_services, since only it heals the partition) then checks them, clears the partition, and checks that every second-run EL
   # reorgs onto the first run. Needs history: full, until.state: finalized with until.epoch of at least
   # split_epoch + epochs - 2, and kurtosis run --privileged unless disruptoor_url is set.
   # See .github/tests/fast-forward-partition.yaml. Defaults to null (no split)
@@ -1789,7 +1789,8 @@ fast_forward:
   # A disruptoor API to use instead of launching one, e.g. next to the enclave on rootless Docker, where Kurtosis
   # can't give a service the user's Docker socket. Defaults to null
   disruptoor_url: null
-  # The deep-reorg playbook added to assertoor's tests for runs
+  # The deep-reorg playbook added to assertoor's tests for runs. The default needs assertoor's
+  # fast-forward-deep-reorg playbook on master (ethpandaops/assertoor#254)
   playbook: https://raw.githubusercontent.com/ethpandaops/assertoor/master/playbooks/dev/fast-forward-deep-reorg.yaml
   # Storage-writing transactions in every generated block from the split on (or slot 1), sent by timeskip from the
   # genesis-funded accounts. Defaults to null (empty blocks)
