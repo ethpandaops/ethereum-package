@@ -1714,6 +1714,8 @@ xatu_sentry_params:
 # Data lands in the ClickHouse database named after network_params.network
 # (`kurtosis` by default), e.g.
 #   SELECT * FROM `kurtosis`.beacon_api_eth_v1_events_head WHERE meta_network_name = 'kurtosis'
+# Xatu only decodes mainnet preset data, so the service fails to launch with
+# network_params.preset: minimal
 xatu_params:
   # The image to use for the Xatu server and cannon
   image: ethpandaops/xatu:latest
