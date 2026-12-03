@@ -420,10 +420,9 @@ def launch_participant_network(
             xatu_sentry_context = None
 
         if participant.xatu_sentry_enabled:
-            if el_type == constants.EL_TYPE.none:
-                pair_name = "{0}-{1}".format(index_str, cl_type)
-            else:
-                pair_name = "{0}-{1}-{2}".format(index_str, cl_type, el_type)
+            pair_name = shared_utils.get_pair_name(
+                index, len(args_with_right_defaults.participants), cl_type, el_type
+            )
 
             xatu_sentry_service_name = "xatu-sentry-{0}".format(pair_name)
 
@@ -436,6 +435,8 @@ def launch_participant_network(
                 pair_name,
                 node_selectors,
                 global_tolerations,
+                participant.telemetry_receiver
+                == constants.TELEMETRY_RECEIVER.xatu_sentry,
             )
             plan.print(
                 "Successfully added {0} xatu sentry participants".format(
@@ -530,28 +531,13 @@ def launch_participant_network(
 
         all_snooper_beacon_contexts.append(snooper_beacon_context)
 
-        # Match cl_launcher naming: no el segment when EL_TYPE.none (cl-idx-cl vs cl-idx-cl-el).
-        if el_type == constants.EL_TYPE.none:
-            full_name = (
-                "{0}-{1}-{2}".format(index_str, cl_type, vc_type)
-                if participant.cl_type != participant.vc_type
-                else "{0}-{1}".format(index_str, cl_type)
-            )
-        else:
-            full_name = (
-                "{0}-{1}-{2}-{3}".format(
-                    index_str,
-                    el_type,
-                    cl_type,
-                    vc_type,
-                )
-                if participant.cl_type != participant.vc_type
-                else "{0}-{1}-{2}".format(
-                    index_str,
-                    el_type,
-                    cl_type,
-                )
-            )
+        full_name = shared_utils.get_vc_full_name(
+            index,
+            len(args_with_right_defaults.participants),
+            el_type,
+            participant.cl_type,
+            participant.vc_type,
+        )
 
         if participant.use_remote_signer:
             remote_signer_context = remote_signer.launch(

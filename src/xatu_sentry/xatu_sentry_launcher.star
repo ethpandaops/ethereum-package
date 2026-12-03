@@ -3,8 +3,11 @@ static_files = import_module("../static_files/static_files.star")
 xatu_sentry_context = import_module("../xatu_sentry/xatu_sentry_context.star")
 input_parser = import_module("../package_io/input_parser.star")
 
+constants = import_module("../package_io/constants.star")
+
 HTTP_PORT_ID = "http"
 METRICS_PORT_NUMBER = 9090
+OTLP_GRPC_PORT_ID = "otlp-grpc"
 
 XATU_SENTRY_CONFIG_MOUNT_DIRPATH_ON_SERVICE = "/config"
 XATU_SENTRY_CONFIG_FILENAME = "config.yaml"
@@ -25,6 +28,7 @@ def launch(
     pair_name,
     node_selectors,
     global_tolerations,
+    otlp_enabled,
 ):
     tolerations = shared_utils.get_tolerations(global_tolerations=global_tolerations)
     config_template = read_file(static_files.XATU_SENTRY_CONFIG_TEMPLATE_FILEPATH)
@@ -38,6 +42,7 @@ def launch(
         xatu_sentry_params.beacon_subscriptions,
         xatu_sentry_params.xatu_server_headers,
         xatu_sentry_params.xatu_server_tls,
+        otlp_enabled,
     )
 
     template_and_data = shared_utils.new_template_and_data(
@@ -59,17 +64,24 @@ def launch(
         config_name,
     )
 
+    ports = {
+        HTTP_PORT_ID: shared_utils.new_port_spec(
+            METRICS_PORT_NUMBER,
+            shared_utils.TCP_PROTOCOL,
+            shared_utils.HTTP_APPLICATION_PROTOCOL,
+        )
+    }
+    if otlp_enabled:
+        ports[OTLP_GRPC_PORT_ID] = shared_utils.new_port_spec(
+            constants.XATU_SENTRY_OTLP_GRPC_PORT,
+            shared_utils.TCP_PROTOCOL,
+        )
+
     xatu_sentry_service = plan.add_service(
         xatu_sentry_service_name,
         ServiceConfig(
             image=xatu_sentry_params.xatu_sentry_image,
-            ports={
-                HTTP_PORT_ID: shared_utils.new_port_spec(
-                    METRICS_PORT_NUMBER,
-                    shared_utils.TCP_PROTOCOL,
-                    shared_utils.HTTP_APPLICATION_PROTOCOL,
-                )
-            },
+            ports=ports,
             files={
                 XATU_SENTRY_CONFIG_MOUNT_DIRPATH_ON_SERVICE: config_files_artifact_name,
             },
@@ -103,6 +115,7 @@ def new_config_template_data(
     beacon_subscriptions,
     xatu_server_headers,
     xatu_server_tls,
+    otlp_enabled,
 ):
     return {
         "MetricsPort": metrics_port,
@@ -113,4 +126,6 @@ def new_config_template_data(
         "BeaconSubscriptions": beacon_subscriptions,
         "XatuServerHeaders": xatu_server_headers,
         "XatuServerTLS": xatu_server_tls,
+        "OTLPEnabled": otlp_enabled,
+        "OTLPGRPCPort": constants.XATU_SENTRY_OTLP_GRPC_PORT,
     }

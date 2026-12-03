@@ -259,6 +259,10 @@ Common issues:
 - `disruptoor_params.config cannot be used together with disruptoor_params.partitions or disruptoor_params.shaping`: use either native Disruptoor state under `config` or the friendly `partitions` / `shaping` fields, not both.
 - A partition using only `components: [vc]` fails unless you set `scope` explicitly; the default partition scope is derived from EL/CL P2P traffic.
 
+### Telemetry events
+
+Participants can export [`eth.telemetry`](https://github.com/ethDreamer/pq-measurement-spec) events with `telemetry_events` and `telemetry_receiver`, and the `weaver` additional service checks them against the spec. See [docs/telemetry-events.md](./docs/telemetry-events.md).
+
 ## Configuration
 
 To configure the package behaviour, you can modify your `network_params.yaml` file. The full YAML schema that can be passed in is as follows with the defaults provided:
@@ -653,6 +657,23 @@ participants:
     # Enables Xatu Sentry for this participant. Can be set globally.
     # Defaults null and then set to global xatu_sentry_enabled (false)
     xatu_sentry_enabled: null
+
+    # eth.telemetry event families to export as OTLP logs, e.g. [pq] or [pq, cl]
+    # Adds --telemetry-events to the beacon node, and to the validator client if it supports it,
+    # plus OTEL_EXPORTER_OTLP_LOGS_ENDPOINT, OTEL_EXPORTER_OTLP_LOGS_PROTOCOL=grpc,
+    # OTEL_RESOURCE_ATTRIBUTES=eth.node.id=<index>-<cl_type>-<el_type> and
+    # OTEL_SERVICE_NAME=<kurtosis service name>; your own env vars win
+    # Supported: lighthouse and prysm beacon nodes, lighthouse validator client
+    # Defaults to [] (off)
+    telemetry_events: []
+
+    # Where telemetry_events go; required when they are set
+    # weaver: the weaver additional service (add weaver to additional_services)
+    # xatu_sentry: this participant's xatu sentry (needs xatu_sentry_enabled and an image with
+    #   an OTLP receiver, e.g. ethpandaops/xatu:pq-devnet-1)
+    # or an OTLP/gRPC URL, e.g. http://otel-collector:4317
+    # Defaults to ""
+    telemetry_receiver: ""
 
     # Prometheus additional configuration for a given participant prometheus target.
     # Execution, beacon and validator client targets on prometheus will include this
@@ -1191,6 +1212,7 @@ additional_services:
   - tracoor
   - trueblocks
   - tx_fuzz
+  - weaver
 
 # Configuration place for blockscout explorer - https://github.com/blockscout/blockscout
 blockscout_params:
@@ -1437,6 +1459,12 @@ zkboost_params:
   # RUST_LOG defaults to "info,zkboost=debug" if not set; other vars pass through unchanged.
   env:
     RUST_LOG: "info,zkboost=debug"
+
+# Weaver live-check, the telemetry_receiver for `weaver` in additional_services
+weaver_params:
+  image: otel/weaver:v0.28.0
+  # Registry to check against: git URL with optional @<ref> and [<sub-folder>], or archive URL
+  registry: "https://github.com/ethDreamer/pq-measurement-spec.git@90c99625547d6d0d411662acff952350d48068a4[registry]"
 
 # Configuration place for tempo tracing backend
 tempo_params:

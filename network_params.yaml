@@ -68,6 +68,8 @@ participants:
     snooper_enabled: false
     ethereum_metrics_exporter_enabled: false
     xatu_sentry_enabled: false
+    telemetry_events: []
+    telemetry_receiver: ""
     prometheus_config:
       scrape_interval: 15s
       labels: {}
@@ -264,6 +266,9 @@ xatu_sentry_params:
     - contribution_and_proof
     - blob_sidecar
     - data_column_sidecar
+weaver_params:
+  image: otel/weaver:v0.28.0
+  registry: "https://github.com/ethDreamer/pq-measurement-spec.git@90c99625547d6d0d411662acff952350d48068a4[registry]"
 nginx_port: 9090
 global_tolerations: []
 global_node_selectors: {}

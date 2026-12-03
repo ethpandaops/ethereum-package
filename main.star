@@ -27,6 +27,7 @@ blockscout = import_module("./src/blockscout/blockscout_launcher.star")
 prometheus = import_module("./src/prometheus/prometheus_launcher.star")
 grafana = import_module("./src/grafana/grafana_launcher.star")
 tempo = import_module("./src/tempo/tempo_launcher.star")
+weaver = import_module("./src/weaver/weaver_launcher.star")
 commit_boost_mev_boost = import_module(
     "./src/mev/commit-boost/mev_boost/mev_boost_launcher.star"
 )
@@ -522,6 +523,15 @@ def run(plan, args={}):
             args_with_right_defaults.mev_params,
             enumerate(args_with_right_defaults.participants),
             global_node_selectors,
+        )
+
+    if "weaver" in args_with_right_defaults.additional_services:
+        plan.print("Launching weaver live-check for telemetry events")
+        weaver.launch_weaver(
+            plan,
+            args_with_right_defaults.weaver_params,
+            global_node_selectors,
+            global_tolerations,
         )
 
     plan.print(
@@ -1421,6 +1431,8 @@ def run(plan, args={}):
                 args_with_right_defaults.docker_cache_params,
             )
             plan.print("Successfully launched trueblocks")
+        elif additional_service == "weaver":
+            plan.print("weaver was launched before the participants")
         elif additional_service == "otel":
             # Engine OTel reachability is enforced earlier via detect_engine_otel_endpoints();
             # if discovery succeeded, the per-client OTLP env vars are already wired.

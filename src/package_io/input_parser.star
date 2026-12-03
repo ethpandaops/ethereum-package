@@ -90,6 +90,7 @@ ATTR_TO_BE_SKIPPED_AT_ROOT = (
     "tx_fuzz_params",
     "rakoon_params",
     "xatu_sentry_params",
+    "weaver_params",
     "port_publisher",
     "spamoor_params",
     "disruptoor_params",
@@ -130,6 +131,7 @@ def input_parser(plan, input_args):
     result["prometheus_params"] = get_default_prometheus_params()
     result["tempo_params"] = get_default_tempo_params()
     result["xatu_sentry_params"] = get_default_xatu_sentry_params()
+    result["weaver_params"] = get_default_weaver_params()
     result["persistent"] = False
     result["parallel_keystore_generation"] = False
     result["global_tolerations"] = []
@@ -200,6 +202,10 @@ def input_parser(plan, input_args):
             for sub_attr in input_args["xatu_sentry_params"]:
                 sub_value = input_args["xatu_sentry_params"][sub_attr]
                 result["xatu_sentry_params"][sub_attr] = sub_value
+        elif attr == "weaver_params":
+            for sub_attr in input_args["weaver_params"]:
+                sub_value = input_args["weaver_params"][sub_attr]
+                result["weaver_params"][sub_attr] = sub_value
         elif attr == "port_publisher":
             result["port_publisher"] = get_port_publisher_params("user", input_args)
         elif attr == "snooper_params":
@@ -320,6 +326,15 @@ def input_parser(plan, input_args):
                 result.get("mev_type")
             )
         )
+
+    for index, participant in enumerate(result["participants"]):
+        if participant["telemetry_events"] or participant["telemetry_receiver"]:
+            enable_telemetry_events(
+                participant,
+                index,
+                len(result["participants"]),
+                result["additional_services"],
+            )
 
     # Per-participant buildoor builders. buildoor is an additional_service: it is
     # only spun up when "buildoor" is in additional_services. Its targeting is
@@ -879,6 +894,8 @@ def input_parser(plan, input_args):
                     "ethereum_metrics_exporter_enabled"
                 ],
                 xatu_sentry_enabled=participant["xatu_sentry_enabled"],
+                telemetry_events=participant["telemetry_events"],
+                telemetry_receiver=participant["telemetry_receiver"],
                 prometheus_config=struct(
                     scrape_interval=participant["prometheus_config"]["scrape_interval"],
                     labels=participant["prometheus_config"]["labels"],
@@ -1239,6 +1256,10 @@ def input_parser(plan, input_args):
             xatu_server_headers=result["xatu_sentry_params"]["xatu_server_headers"],
             beacon_subscriptions=result["xatu_sentry_params"]["beacon_subscriptions"],
             xatu_server_tls=result["xatu_sentry_params"]["xatu_server_tls"],
+        ),
+        weaver_params=struct(
+            image=result["weaver_params"]["image"],
+            registry=result["weaver_params"]["registry"],
         ),
         global_tolerations=result["global_tolerations"],
         global_node_selectors=result["global_node_selectors"],
@@ -2132,6 +2153,8 @@ def default_participant():
         "snooper_enabled": None,
         "ethereum_metrics_exporter_enabled": None,
         "xatu_sentry_enabled": None,
+        "telemetry_events": [],
+        "telemetry_receiver": "",
         "prometheus_config": {
             "scrape_interval": "15s",
             "labels": None,
@@ -2377,6 +2400,13 @@ def get_default_xatu_sentry_params():
             "blob_sidecar",
             "data_column_sidecar",
         ],
+    }
+
+
+def get_default_weaver_params():
+    return {
+        "image": constants.DEFAULT_WEAVER_IMAGE,
+        "registry": constants.DEFAULT_WEAVER_REGISTRY,
     }
 
 
@@ -2808,6 +2838,106 @@ def enrich_mev_extra_params(parsed_arguments_dict, mev_prefix, mev_port, mev_typ
     return parsed_arguments_dict
 
 
+def enable_telemetry_events(participant, index, num_participants, additional_services):
+    families = participant["telemetry_events"]
+    if type(families) != "list":
+        fail(
+            "telemetry_events of participant {0} must be a list, such as [pq]".format(
+                index + 1
+            )
+        )
+    if len(families) == 0:
+        fail(
+            "telemetry_receiver is set on participant {0}, so set telemetry_events to a non-empty list, such as [pq]".format(
+                index + 1
+            )
+        )
+    for family in families:
+        if family not in constants.TELEMETRY_EVENT_FAMILIES:
+            fail(
+                "telemetry_events of participant {0} has unknown family {1}, supported families: {2}".format(
+                    index + 1, family, constants.TELEMETRY_EVENT_FAMILIES
+                )
+            )
+    if participant["cl_type"] not in constants.TELEMETRY_EVENTS_CL_TYPES:
+        fail(
+            "telemetry_events is set on participant {0}, but its {1} beacon node does not support --telemetry-events; supported cl_type values: {2}".format(
+                index + 1, participant["cl_type"], constants.TELEMETRY_EVENTS_CL_TYPES
+            )
+        )
+
+    node_id = shared_utils.get_pair_name(
+        index, num_participants, participant["cl_type"], participant["el_type"]
+    )
+
+    receiver = participant["telemetry_receiver"]
+    if receiver == "":
+        fail(
+            "telemetry_events is set on participant {0}, so set telemetry_receiver to weaver, xatu_sentry or an OTLP/gRPC URL".format(
+                index + 1
+            )
+        )
+    elif receiver == constants.TELEMETRY_RECEIVER.weaver:
+        if constants.TELEMETRY_RECEIVER.weaver not in additional_services:
+            fail(
+                "telemetry_receiver of participant {0} is weaver, so add weaver to additional_services".format(
+                    index + 1
+                )
+            )
+        endpoint = "http://{0}:{1}".format(
+            constants.WEAVER_SERVICE_NAME, constants.WEAVER_OTLP_GRPC_PORT
+        )
+    elif receiver == constants.TELEMETRY_RECEIVER.xatu_sentry:
+        if not participant["xatu_sentry_enabled"]:
+            fail(
+                "telemetry_receiver of participant {0} is xatu_sentry, so set xatu_sentry_enabled on it".format(
+                    index + 1
+                )
+            )
+        endpoint = "http://xatu-sentry-{0}:{1}".format(
+            node_id, constants.XATU_SENTRY_OTLP_GRPC_PORT
+        )
+    elif receiver.startswith("http://") or receiver.startswith("https://"):
+        endpoint = receiver
+    else:
+        fail(
+            "telemetry_receiver of participant {0} must be weaver, xatu_sentry or an OTLP/gRPC URL such as http://collector:4317, got '{1}'".format(
+                index + 1, receiver
+            )
+        )
+
+    flag = "--telemetry-events=" + ",".join(families)
+    participant["cl_extra_params"].append(flag)
+    participant["cl_extra_env_vars"] = with_telemetry_env_vars(
+        participant["cl_extra_env_vars"], endpoint, node_id, "cl-" + node_id
+    )
+    if participant["vc_type"] in constants.TELEMETRY_EVENTS_VC_TYPES:
+        vc_service_name = "vc-" + shared_utils.get_vc_full_name(
+            index,
+            num_participants,
+            participant["el_type"],
+            participant["cl_type"],
+            participant["vc_type"],
+        )
+        participant["vc_extra_params"].append(flag)
+        participant["vc_extra_env_vars"] = with_telemetry_env_vars(
+            participant["vc_extra_env_vars"], endpoint, node_id, vc_service_name
+        )
+
+
+def with_telemetry_env_vars(env_vars, endpoint, node_id, service_name):
+    merged = dict(env_vars)
+    merged.setdefault("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", endpoint)
+    merged.setdefault("OTEL_SERVICE_NAME", service_name)
+    merged.setdefault("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "grpc")
+    node_attribute = "eth.node.id=" + node_id
+    existing = merged.get("OTEL_RESOURCE_ATTRIBUTES", "")
+    merged["OTEL_RESOURCE_ATTRIBUTES"] = (
+        node_attribute if existing == "" else existing + "," + node_attribute
+    )
+    return merged
+
+
 def deep_copy_participant(participant):
     part = {}
     for k, v in participant.items():
@@ -2847,6 +2977,7 @@ def docker_cache_image_override(plan, result):
         "mev_params.mev_boost_image",
         "mev_params.mock_mev_image",
         "xatu_sentry_params.xatu_sentry_image",
+        "weaver_params.image",
         "tx_fuzz_params.image",
         "rakoon_params.image",
         "prometheus_params.image",

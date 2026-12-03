@@ -124,6 +124,16 @@ DEFAULT_SLASHOOR_IMAGE = "ethpandaops/slashoor:latest"
 DEFAULT_ASSERTOOR_IMAGE = "ethpandaops/assertoor:master"
 DEFAULT_SNOOPER_IMAGE = "ethpandaops/rpc-snooper:latest"
 DEFAULT_BOOTNODOOR_IMAGE = "ethpandaops/bootnodoor:latest"
+DEFAULT_WEAVER_IMAGE = "otel/weaver:v0.28.0"
+DEFAULT_WEAVER_REGISTRY = "https://github.com/ethDreamer/pq-measurement-spec.git@90c99625547d6d0d411662acff952350d48068a4[registry]"
+WEAVER_SERVICE_NAME = "weaver"
+WEAVER_OTLP_GRPC_PORT = 4317
+WEAVER_ADMIN_PORT = 4320
+XATU_SENTRY_OTLP_GRPC_PORT = 4317
+TELEMETRY_EVENT_FAMILIES = ["pq", "cl"]
+TELEMETRY_RECEIVER = struct(weaver="weaver", xatu_sentry="xatu_sentry")
+TELEMETRY_EVENTS_CL_TYPES = [CL_TYPE.lighthouse, CL_TYPE.prysm]
+TELEMETRY_EVENTS_VC_TYPES = [VC_TYPE.lighthouse]
 DEFAULT_ETHEREUM_GENESIS_GENERATOR_IMAGE = "ethpandaops/ethereum-genesis-generator:pq"
 DEFAULT_YQ_IMAGE = "linuxserver/yq"
 DEFAULT_FLASHBOTS_RELAY_IMAGE = "ethpandaops/mev-boost-relay:main"
