@@ -914,6 +914,9 @@ def input_parser(plan, input_args):
             deploy_eip8282_contracts=result["network_params"][
                 "deploy_eip8282_contracts"
             ],
+            deploy_eip8483_contracts=result["network_params"][
+                "deploy_eip8483_contracts"
+            ],
             shard_committee_period=result["network_params"]["shard_committee_period"],
             attestation_due_bps_gloas=result["network_params"][
                 "attestation_due_bps_gloas"
@@ -1850,6 +1853,7 @@ def default_network_params():
         "min_validator_withdrawability_delay": 256,
         "min_builder_withdrawability_delay": 64,
         "deploy_eip8282_contracts": True,
+        "deploy_eip8483_contracts": True,
         "shard_committee_period": 256,
         "attestation_due_bps_gloas": 2500,
         "aggregate_due_bps_gloas": 5000,
@@ -1938,6 +1942,7 @@ def default_minimal_network_params():
         "min_validator_withdrawability_delay": 256,
         "min_builder_withdrawability_delay": 2,
         "deploy_eip8282_contracts": True,
+        "deploy_eip8483_contracts": True,
         "shard_committee_period": 64,
         "attestation_due_bps_gloas": 2500,
         "aggregate_due_bps_gloas": 5000,

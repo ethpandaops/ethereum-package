@@ -108,6 +108,7 @@ network_params:
   view_freeze_cutoff_bps: 7500
   inclusion_list_due_bps: 7500
   deploy_eip8282_contracts: true
+  deploy_eip8483_contracts: true
   deneb_fork_epoch: 0
   electra_fork_epoch: 0
   fulu_fork_epoch: 0

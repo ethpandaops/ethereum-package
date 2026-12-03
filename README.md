@@ -879,6 +879,11 @@ network_params:
   # Defaults to true
   deploy_eip8282_contracts: true
 
+  # Whether to include the EIP-8483 validator and builder PQ registration
+  # predeploys in genesis when Heze is scheduled
+  # Defaults to true
+  deploy_eip8483_contracts: true
+
   # The period of the shard committee
   # Defaults to 256 epochs ~27 hours
   shard_committee_period: 256
