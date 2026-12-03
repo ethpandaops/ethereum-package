@@ -991,8 +991,8 @@ network_params:
   # A VRF root covers the 2^31 leaves of its tree, about an hour of CPU time
   # per key, so more than a handful of validators need precomputed keys
   # Defaults to "", which on a pq network resolves to
-  # https://pq-keys.ethpandaops.io/public/v2/kurtosis/10000
-  # holding the first 10000 keys of the default mnemonic on the default
+  # https://pq-keys.ethpandaops.io/public/v2/kurtosis/1000
+  # holding the first 1000 keys of the default mnemonic on the default
   # network_id
   xmss_pubkey_url: ""
 
@@ -1007,8 +1007,8 @@ network_params:
   # minutes per validator. Passed to consensoor, grandine, lighthouse, lodestar
   # and nimbus
   # Defaults to "", which on a pq network with the default mnemonic and
-  # network_id resolves to the states of its first 10000 keys at
-  # https://pq-keys.ethpandaops.io/public/v2/kurtosis/10000/04b1a557269e5e1b-3151908-validator.vrf
+  # network_id resolves to the states of its first 1000 keys at
+  # https://pq-keys.ethpandaops.io/public/v2/kurtosis/1000/04b1a557269e5e1b-3151908-validator.vrf
   vrf_state_url: ""
 
   # URL of a file of precomputed leanXMSS tree caches, 14696 bytes per
@@ -1021,8 +1021,8 @@ network_params:
   # --xmss-cache-url (--xmssCacheUrl for lodestar) and to teku as
   # --Xvalidators-pq-xmss-cache-url. Nimbus and prysm have no such flag yet.
   # Defaults to "", which on a pq network with the default mnemonic and
-  # network_id means the caches of its first 10000 keys at
-  # https://pq-keys.ethpandaops.io/public/v2/kurtosis/10000/04b1a557269e5e1b-3151908-validator.xmss
+  # network_id means the caches of its first 1000 keys at
+  # https://pq-keys.ethpandaops.io/public/v2/kurtosis/1000/04b1a557269e5e1b-3151908-validator.xmss
   xmss_cache_url: ""
 
   # Staggered aggregation on a pq network. Aggregators stop collecting
