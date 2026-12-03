@@ -8,8 +8,6 @@ SILVER_VC_BINARY_PATH = "/usr/local/bin/silver-vc"
 # Holds each key's leaf record, expanded XMSS key and VRF tree.
 DATA_DIRPATH_ON_CONTAINER = "/data/silver-vc"
 
-PQ_KEYS_DIRNAME = "pq-keys"
-
 LOG_LEVEL_ENV_VAR = "RUST_LOG"
 
 
@@ -66,13 +64,14 @@ def get_config(
         participant.vc_log_level, global_log_level, vc_shared.VERBOSITY_LEVELS
     )
 
-    pq_keys_dirpath = shared_utils.path_join(
+    validator_keys_dirpath = shared_utils.path_join(
         constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER,
-        node_keystore_files.raw_root_dirpath,
-        PQ_KEYS_DIRNAME,
+        node_keystore_files.raw_keys_relative_dirpath,
     )
-    validator_keys_dirpath = shared_utils.path_join(pq_keys_dirpath, "keys")
-    validator_secrets_dirpath = shared_utils.path_join(pq_keys_dirpath, "secrets")
+    validator_secrets_dirpath = shared_utils.path_join(
+        constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER,
+        node_keystore_files.raw_secrets_relative_dirpath,
+    )
 
     cmd = [
         SILVER_VC_BINARY_PATH,

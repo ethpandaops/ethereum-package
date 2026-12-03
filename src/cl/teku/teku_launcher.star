@@ -250,7 +250,6 @@ def get_beacon_config(
     if node_keystore_files != None and not participant.use_separate_vc:
         cmd.extend(validator_default_cmd)
         if is_pq:
-            cmd.append("--Xvalidators-pq-keys-derived-from-bls-key=true")
             if network_params.vrf_state_url != "":
                 cmd.append(
                     "--Xvalidators-pq-vrf-state-url=" + network_params.vrf_state_url

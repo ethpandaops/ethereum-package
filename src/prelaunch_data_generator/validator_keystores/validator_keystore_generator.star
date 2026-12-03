@@ -104,13 +104,39 @@ def get_config(files_artifact_mountpoints, docker_cache_params):
 #
 # 	num_keys / num_nodes keys
 def pq_keystores_cmd(mnemonic, pq_chain_id, output_dirpath, start_index, stop_index):
-    return '{0} pq-keys --mnemonic "{1}" --chain-id {2} --source-min {3} --source-max {4} --vrf=false --xmss-cache=false --out-loc {5}'.format(
+    pq_dirpath = output_dirpath + PQ_KEYS_DIRNAME
+    generate_cmd = '{0} pq-keys --mnemonic "{1}" --chain-id {2} --source-min {3} --source-max {4} --vrf=false --xmss-cache=false --out-loc {5}'.format(
         KEYSTORES_GENERATION_TOOL_NAME,
         mnemonic,
         pq_chain_id,
         start_index,
         stop_index,
-        output_dirpath + PQ_KEYS_DIRNAME,
+        pq_dirpath,
+    )
+    layouts_cmd = "cd {0} && mkdir -p {1} {2} {3} && for dir in {4}/0x*; do key=${{dir##*/}}; cp $dir/voting-keystore.json {1}/$key.json; cp {5}/$key {2}/$key.txt; mkdir -p {3}/$key; cp $dir/voting-keystore.json {3}/$key/keystore.json; done && chmod 0777 -R {1}".format(
+        pq_dirpath,
+        TEKU_KEYS_DIRNAME,
+        TEKU_SECRETS_DIRNAME,
+        NIMBUS_KEYS_DIRNAME,
+        RAW_KEYS_DIRNAME,
+        RAW_SECRETS_DIRNAME,
+    )
+    return generate_cmd + " && " + layouts_cmd
+
+
+def new_node_keystore_files(artifact_name, base_dirname_in_artifact, pq_chain_id):
+    keys_dirname = base_dirname_in_artifact
+    if pq_chain_id != None:
+        keys_dirname = shared_utils.path_join(base_dirname_in_artifact, PQ_KEYS_DIRNAME)
+    return keystore_files_module.new_keystore_files(
+        artifact_name,
+        shared_utils.path_join(base_dirname_in_artifact),
+        shared_utils.path_join(keys_dirname, RAW_KEYS_DIRNAME),
+        shared_utils.path_join(keys_dirname, RAW_SECRETS_DIRNAME),
+        shared_utils.path_join(keys_dirname, NIMBUS_KEYS_DIRNAME),
+        shared_utils.path_join(keys_dirname, PRYSM_DIRNAME),
+        shared_utils.path_join(keys_dirname, TEKU_KEYS_DIRNAME),
+        shared_utils.path_join(keys_dirname, TEKU_SECRETS_DIRNAME),
     )
 
 
@@ -198,15 +224,8 @@ def generate_validator_keystores(
         )
 
         base_dirname_in_artifact = shared_utils.path_base(output_dirpath)
-        to_add = keystore_files_module.new_keystore_files(
-            artifact_name,
-            shared_utils.path_join(base_dirname_in_artifact),
-            shared_utils.path_join(base_dirname_in_artifact, RAW_KEYS_DIRNAME),
-            shared_utils.path_join(base_dirname_in_artifact, RAW_SECRETS_DIRNAME),
-            shared_utils.path_join(base_dirname_in_artifact, NIMBUS_KEYS_DIRNAME),
-            shared_utils.path_join(base_dirname_in_artifact, PRYSM_DIRNAME),
-            shared_utils.path_join(base_dirname_in_artifact, TEKU_KEYS_DIRNAME),
-            shared_utils.path_join(base_dirname_in_artifact, TEKU_SECRETS_DIRNAME),
+        to_add = new_node_keystore_files(
+            artifact_name, base_dirname_in_artifact, pq_chain_id
         )
 
         keystore_files.append(to_add)
@@ -363,15 +382,8 @@ def generate_validator_keystores_in_parallel(
 
         # This is necessary because the way Kurtosis currently implements artifact-storing is
         base_dirname_in_artifact = shared_utils.path_base(output_dirpath)
-        to_add = keystore_files_module.new_keystore_files(
-            artifact_name,
-            shared_utils.path_join(base_dirname_in_artifact),
-            shared_utils.path_join(base_dirname_in_artifact, RAW_KEYS_DIRNAME),
-            shared_utils.path_join(base_dirname_in_artifact, RAW_SECRETS_DIRNAME),
-            shared_utils.path_join(base_dirname_in_artifact, NIMBUS_KEYS_DIRNAME),
-            shared_utils.path_join(base_dirname_in_artifact, PRYSM_DIRNAME),
-            shared_utils.path_join(base_dirname_in_artifact, TEKU_KEYS_DIRNAME),
-            shared_utils.path_join(base_dirname_in_artifact, TEKU_SECRETS_DIRNAME),
+        to_add = new_node_keystore_files(
+            artifact_name, base_dirname_in_artifact, pq_chain_id
         )
 
         keystore_files.append(to_add)
