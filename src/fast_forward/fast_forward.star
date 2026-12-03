@@ -46,7 +46,9 @@ def wall_slot_command(network_params, final_genesis_timestamp):
 
 # Generate GENERATE_AHEAD_SLOTS past the wall slot (an activating handover reaches further ahead), never past max_slot.
 def generate_command(fast_forward, network_params, final_genesis_timestamp):
-    ahead = GENERATE_AHEAD_SLOTS
+    # A long history takes many slots to insert, and the drip needs generated blocks past the handover.
+    # Headroom past the insert gap limit covers the handover lead the drip adds after insertion.
+    ahead = max_insert_gap(fast_forward) + HANDOVER_LEAD_SLOTS + GENERATE_AHEAD_SLOTS
     if fast_forward.handover_slot != None:
         ahead += fast_forward.handover_slot - fast_forward.genesis_slot
     command = "timeskip --ahead-slots={0}".format(ahead)
@@ -284,8 +286,9 @@ def insert_command(
     chain_dir=CHAIN_DIR,
     report_name="insert.json",
     until="",
+    max_gap=None,
 ):
-    return "python3 {0}/insert.py --chain {1} --report {2}/{8} --seconds-per-slot {3} {4} --timeout {5} --el-confirm={6} {7}".format(
+    return "python3 {0}/insert.py --chain {1} --report {2}/{8} --seconds-per-slot {3} {4}{9} --timeout {5} --el-confirm={6} {7}".format(
         SCRIPTS_DIR,
         chain_dir,
         report_dir,
@@ -299,7 +302,19 @@ def insert_command(
         el_confirm_nodes(all_cl_contexts),
         node_specs(all_el_contexts, all_cl_contexts),
         report_name,
+        ""
+        if max_gap == None
+        else " --max-gap-slots={0} --handover-lead-slots={1}".format(
+            max_gap, HANDOVER_LEAD_SLOTS
+        ),
     )
+
+
+# Publishing a long history takes many slots of wall clock (a 72k-slot history took about 45 minutes, 225 slots,
+# to generate and insert on three A nodes), and the drip publishes what the wall clock passed meanwhile before the
+# handover. Both the generated lead and the allowed insert gap grow with the history.
+def max_insert_gap(fast_forward):
+    return max(GENERATE_AHEAD_SLOTS, fast_forward.target_slot // 128 + 32)
 
 
 # history: checkpoint, before any beacon node starts. Generates the chain, feeds every EL its payloads
@@ -511,6 +526,7 @@ def launch(
                     all_cl_contexts,
                     HANDOVER_DIR,
                     insert_timeout,
+                    max_gap=max_insert_gap(fast_forward),
                 ),
                 "echo insert_end=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
                 "rm -rf " + CHAIN_DIR + "/payloads",
@@ -618,11 +634,26 @@ def generate_partition(
         on_branch(all_cl_contexts, participants, "b"),
     )
     insert_timeout = max(300, fast_forward.target_slot)
+    # B first: with no finality, every block makes fork choice walk and persist the whole unpruned proto-array,
+    # so B's generation time grows with the square of its length and can far exceed A's. A then starts with a fresh
+    # wall clock, so its blocks still reach past the handover; B's insert runs alongside A's generation.
+    b_insert = insert_command(
+        network_params,
+        final_genesis_timestamp,
+        b_els,
+        b_cls,
+        HANDOVER_DIR,
+        insert_timeout,
+        chain_dir=CHAIN_B_DIR,
+        report_name="insert-b.json",
+        # B ends before the wall clock and its nodes have no validators yet, so there is no handover gap to check.
+        until="--no-gap-check",
+    )
     run = "\n".join(
         [
             "set -e",
             "mkdir -p {0} {1} {2}".format(HANDOVER_DIR, CHAIN_DIR, CHAIN_B_OUT_DIR),
-            "echo gen_start=$(date +%s.%N) > " + HANDOVER_DIR + "/timing.txt",
+            "echo gen_b_start=$(date +%s.%N) > " + HANDOVER_DIR + "/timing.txt",
             generator_command(
                 fast_forward,
                 network_params,
@@ -633,8 +664,18 @@ def generate_partition(
                 output_dir=CHAIN_B_DIR,
                 extra=split + " --proposers=" + b_ranges + " --expect-prefix-finality",
             )
-            + " > {0}/generate-b.log 2>&1 &".format(HANDOVER_DIR),
-            "gen_b=$!",
+            + " > {0}/generate-b.log 2>&1 || {{ tail -n 50 {0}/generate-b.log; exit 1; }}".format(
+                HANDOVER_DIR
+            ),
+            "tail -n 3 {0}/generate-b.log".format(HANDOVER_DIR),
+            "echo gen_b_end=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
+            "( "
+            + b_insert
+            + " > {0}/insert-b.log 2>&1; echo insert_b_end=$(date +%s.%N) >> {0}/timing.txt ) &".format(
+                HANDOVER_DIR
+            ),
+            "insert_b=$!",
+            "echo gen_start=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
             generator_command(
                 fast_forward,
                 network_params,
@@ -643,9 +684,9 @@ def generate_partition(
                 validator_count,
                 extra=split + " --proposers=" + a_ranges,
             )
-            + " || { kill $gen_b; exit 1; }",
+            + " || { kill $insert_b; exit 1; }",
             assert_target_command(fast_forward, CHAIN_DIR + "/summary.json")
-            + " || { kill $gen_b; exit 1; }",
+            + " || { kill $insert_b; exit 1; }",
             "echo gen_end=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
             "cp {0}/interchange.json {0}/summary.json {1}/".format(
                 CHAIN_DIR, HANDOVER_DIR
@@ -657,23 +698,12 @@ def generate_partition(
                 a_cls,
                 HANDOVER_DIR,
                 insert_timeout,
+                max_gap=max_insert_gap(fast_forward),
             ),
             "echo insert_end=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
-            "wait $gen_b || { cat " + HANDOVER_DIR + "/generate-b.log; exit 1; }",
-            "tail -n 3 {0}/generate-b.log".format(HANDOVER_DIR),
-            # B ends before the wall clock and its nodes have no validators yet, so there is no handover gap to check.
-            insert_command(
-                network_params,
-                final_genesis_timestamp,
-                b_els,
-                b_cls,
-                HANDOVER_DIR,
-                insert_timeout,
-                chain_dir=CHAIN_B_DIR,
-                report_name="insert-b.json",
-                until="--no-gap-check",
-            ),
-            "echo insert_b_end=$(date +%s.%N) >> " + HANDOVER_DIR + "/timing.txt",
+            "wait $insert_b || true",
+            "cat {0}/insert-b.log".format(HANDOVER_DIR),
+            "grep -q '^ff-insert: all' {0}/insert-b.log".format(HANDOVER_DIR),
             "cp {0}/manifest.json {0}/summary.json {0}/interchange.json {0}/attesters.json {1}/".format(
                 CHAIN_B_DIR, CHAIN_B_OUT_DIR
             ),

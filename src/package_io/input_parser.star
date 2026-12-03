@@ -2536,8 +2536,10 @@ def apply_ff_branch_defaults(participant, index, fast_forward):
         ("el_extra_params", FF_B_EL_ISOLATION[participant["el_type"]]),
         ("cl_extra_params", FF_B_LIGHTHOUSE_FLAGS),
     ):
+        # A flag the participant already sets, with any value, wins over the default.
+        names = [param.split("=", 1)[0] for param in participant[key]]
         for flag in flags:
-            if flag not in participant[key]:
+            if flag.split("=", 1)[0] not in names:
                 participant[key] = participant[key] + [flag]
 
 
