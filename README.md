@@ -889,6 +889,12 @@ network_params:
   # Defaults to true
   deploy_eip8282_contracts: true
 
+  # Whether to include the EIP-8483 validator and builder PQ registration
+  # predeploys in genesis when eip8483_fork_epoch is scheduled (requires
+  # ethereum-genesis-generator >= 6.2.11)
+  # Defaults to true
+  deploy_eip8483_contracts: true
+
   # The period of the shard committee
   # Defaults to 256 epochs ~27 hours
   shard_committee_period: 256
@@ -958,6 +964,10 @@ network_params:
   # Heze fork epoch
   # Defaults to 18446744073709551615
   heze_fork_epoch: 18446744073709551615
+
+  # EIP-8483 fork epoch
+  # Defaults to 18446744073709551615
+  eip8483_fork_epoch: 18446744073709551615
 
   # Temporary hack while FOCIL is kept separate from frames: disables the Heze
   # fork on the CL side (HEZE_FORK_EPOCH pinned to max uint64 in the CL config)
@@ -1921,7 +1931,7 @@ slashoor_params:
 # Ethereum genesis generator params
 ethereum_genesis_generator_params:
   # The image to use for ethereum genesis generator
-  image: ethpandaops/ethereum-genesis-generator:6.2.10
+  image: ethpandaops/ethereum-genesis-generator:6.2.11
   # Pass custom environment variables to the genesis generator (e.g. MY_VAR: my_value)
   extra_env: {}
 
