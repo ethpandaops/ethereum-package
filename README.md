@@ -2408,7 +2408,7 @@ state_actor_params:
   target_size: 10GB
 ```
 
-The genesis fork follows `network_params`: an Amsterdam genesis when `gloas_fork_epoch` is 0, otherwise Osaka when `fulu_fork_epoch` is 0, otherwise Prague. Forks after genesis, such as Glamsterdam at `gloas_fork_epoch: 2` above, activate on schedule. An Amsterdam genesis needs state-actor images with `--fork=amsterdam` support ([ethereum/state-actor#154](https://github.com/ethereum/state-actor/pull/154)).
+The genesis fork follows `network_params`: an Amsterdam genesis when `gloas_fork_epoch` is 0, otherwise Osaka when `fulu_fork_epoch` is 0, otherwise Prague. Forks after genesis, such as Glamsterdam at `gloas_fork_epoch: 2` above, activate on schedule.
 
 How it works:
 
