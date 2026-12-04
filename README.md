@@ -1741,7 +1741,6 @@ xatu_params:
   # nethermind and besu.
   cannon_el_enabled: true
   # The image to use for the cannon when cannon_el_enabled is set; it needs cryo
-  # (amd64 only)
   cannon_el_image: ethpandaops/xatu:cryo-latest
   # Capture mempool transactions over devp2p from every execution client
   mimicry_enabled: true
