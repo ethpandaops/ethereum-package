@@ -3,10 +3,11 @@ constants = import_module("../package_io/constants.star")
 input_parser = import_module("../package_io/input_parser.star")
 
 
-# The snapshot is emitted in order into tar, with bounded chunk staging in /tmp.
-# One stream from R2 through Cloudflare tops out ~95 MB/s, so the
-# archive is fetched as parallel ranged GETs and emitted in order (16 workers
-# measured 382 MB/s). At most 2 x workers chunks are staged in /tmp. Each chunk is
+# One stream from R2 through Cloudflare tops out ~95 MB/s, so the archive is
+# fetched as parallel ranged GETs and emitted in order into tar (16 workers
+# measured 382 MB/s). At most 2 x workers chunks are staged, on the data volume
+# (sized for the snapshot) rather than in unrequested ephemeral storage; the
+# staging dir is removed before the datadir is marked finished. Each chunk is
 # resumed using absolute archive offsets. Only matching 206 responses are kept;
 # --max-filesize bounds each response, including bodies without Content-Length
 # (curl >= 8.4, provided by Alpine 3.19). The emitter's progress counter is renamed
@@ -24,22 +25,25 @@ SNAPSHOT_URL="__SNAPSHOT_BASE__/$BLOCK_HEIGHT/snapshot.tar.zst"
 TOTAL=$(curl -sfIL --connect-timeout 20 --max-time 60 "$SNAPSHOT_URL" | tr -d '\r' | awk '/^HTTP\//{n=""} tolower($1)=="content-length:"{n=$2} END{print n}')
 case "$TOTAL" in ''|*[!0-9]*) echo "cannot read the snapshot size from $SNAPSHOT_URL" >&2; exit 1;; esac
 [ "$TOTAL" -gt 0 ] || { echo "snapshot is empty" >&2; exit 1; }
-P=__WORKERS__; C=__CHUNK__; N=$(( (TOTAL + C - 1) / C ))
+P=__WORKERS__; C=__CHUNK__; N=$(( (TOTAL + C - 1) / C )); SPEED_MAX=1048576
 echo "snapshot is $TOTAL bytes: $N chunks, $P workers"
-T=$(mktemp -d); echo 0 > "$T/emitted"; PIDS=""
+T=$(mktemp -d -p "__DATA_DIR__" .snapshot-staging.XXXXXX); echo 0 > "$T/emitted"; PIDS=""
+START=$(date +%s)
 trap 'kill $PIDS 2>/dev/null || true; wait $PIDS 2>/dev/null || true; rm -rf "$T"' EXIT
 # INT/TERM must exit (running the EXIT cleanup), not just clean up and carry on
 trap 'exit 143' INT TERM
 fetch() {
   s=$(( $1 * C )); e=$(( s + C - 1 )); [ "$e" -lt "$TOTAL" ] || e=$(( TOTAL - 1 ))
-  want=$(( e - s + 1 )); have=0; tries=0
+  want=$(( e - s + 1 )); have=0; tries=0; clean=1
   : > "$T/$1.part"
   while :; do
     start=$(( s + have )); remaining=$(( want - have )); rc=0
     speed_time=30; [ "$SPEED" -gt 1024 ] || speed_time=120
     # Start aggressively to recover stragglers. If a timeout made valid progress,
-    # halve this worker's threshold (down to 1 KiB/s), retaining it across chunks.
-    # This adapts to shared slow links without discarding bytes or limiting speed.
+    # halve this worker's threshold (down to 1 KiB/s); a chunk fetched in one
+    # request doubles it back (up to SPEED_MAX). This adapts to shared slow links
+    # without discarding bytes, and transient slowness cannot leave a worker
+    # permanently lenient, where one crawling connection would stall the stream.
     curl -sfL --connect-timeout 20 --speed-limit "$SPEED" --speed-time "$speed_time" \
       --max-filesize "$remaining" -D "$T/$1.headers" -r "$start-$e" "$SNAPSHOT_URL" >> "$T/$1.part" &
     CURL_PID=$!; wait "$CURL_PID" || rc=$?; CURL_PID=""
@@ -55,7 +59,11 @@ fetch() {
       got=$have
     fi
     rm -f "$T/$1.headers"
-    [ "$got" -eq "$want" ] && { mv "$T/$1.part" "$T/$1"; return; }
+    if [ "$got" -eq "$want" ]; then
+      [ "$clean" -eq 0 ] || [ "$SPEED" -ge "$SPEED_MAX" ] || SPEED=$(( SPEED * 2 ))
+      mv "$T/$1.part" "$T/$1"; return
+    fi
+    clean=0
     if [ "$got" -gt "$have" ]; then
       tries=0
       if [ "$rc" -eq 28 ] && [ "$SPEED" -gt 1024 ]; then SPEED=$(( SPEED / 2 )); fi
@@ -83,7 +91,7 @@ while [ "$k" -lt "$P" ]; do
       [ "$status" -eq 0 ] || touch "$T/failed"
     ' EXIT
     trap 'exit 143' INT TERM
-    i=$k; SPEED=1048576
+    i=$k; SPEED=$SPEED_MAX
     while [ "$i" -lt "$N" ]; do
       while [ $(( i - $(cat "$T/emitted") )) -ge $(( 2 * P )) ]; do sleep 0.1; done
       fetch "$i" || exit 1
@@ -93,11 +101,15 @@ while [ "$k" -lt "$P" ]; do
   PIDS="$PIDS $!"; k=$(( k + 1 ))
 done
 stream() {
-  i=0
+  i=0; pct=-1
   while [ "$i" -lt "$N" ]; do
     while [ ! -f "$T/$i" ]; do [ ! -f "$T/failed" ] || return 1; sleep 0.05; done
     cat "$T/$i"; rm -f "$T/$i"; i=$(( i + 1 ))
     echo "$i" > "$T/emitted.tmp"; mv "$T/emitted.tmp" "$T/emitted"
+    if [ $(( i * 100 / N )) -ne "$pct" ]; then
+      pct=$(( i * 100 / N )); secs=$(( $(date +%s) - START )); [ "$secs" -gt 0 ] || secs=1
+      echo "snapshot $pct%: $i/$N chunks, $(( i * C / secs / 1000000 )) MB/s" >&2
+    fi
   done
 }
 # Backgrounded + wait: sh defers traps while a foreground pipeline runs, but `wait`
@@ -106,6 +118,7 @@ stream | tar -I zstd -xf - -C "__DATA_DIR__" &
 wait $!
 # sh has no pipefail: tar exits 0 if a failed stream happens to stop on a frame boundary
 [ ! -f "$T/failed" ] || { echo "download failed, datadir is incomplete" >&2; exit 1; }
+rm -rf "$T"
 touch /tmp/finished
 # keep the service up for plan.wait, still stoppable by TERM
 tail -f /dev/null &
