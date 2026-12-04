@@ -4,4 +4,5 @@ participants:
     count: 2
 additional_services:
   - xatu
-  - prometheus_grafana
+  - prometheus
+  - grafana

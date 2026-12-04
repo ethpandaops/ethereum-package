@@ -29,6 +29,9 @@ services:
 {{- range .ExecutionDerivers }}
           {{ . }}:
             enabled: true
+            iterator:
+              backfill:
+                enabled: true
 {{- end }}
 {{- end }}
 {{- end }}
