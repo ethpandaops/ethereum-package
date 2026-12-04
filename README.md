@@ -2,7 +2,7 @@
 
 ![Run of the Ethereum Network Package](run.gif)
 
-This is a [Kurtosis][kurtosis-repo] package that will spin up a private Ethereum testnet over Docker or Kubernetes with multi-client support, Flashbot's `mev-boost` infrastructure for PBS-related testing/validation, and other useful network tools (transaction spammer, monitoring tools, etc). Kurtosis packages are entirely reproducible and composable, so this will work the same way over Docker or Kubernetes, in the cloud or locally on your machine.
+This is a [Kurtosis][kurtosis-repo] package that will spin up a private Ethereum testnet over Docker or Kubernetes with multi-client support, Flashbots' `mev-boost` infrastructure for PBS-related testing/validation, and other useful network tools (transaction spammer, monitoring tools, etc). Kurtosis packages are entirely reproducible and composable, so this will work the same way over Docker or Kubernetes, in the cloud or locally on your machine.
 
 You now have the ability to spin up a private Ethereum testnet or public network (e.g. mainnet, sepolia, hoodi) with a single command. This package is designed to be used for testing, validation, and development of Ethereum clients, and is not intended for production use. For more details check network_params.network in the [configuration section](./README.md#configuration).
 
@@ -24,8 +24,8 @@ Optional features (enabled via flags or parameter files at runtime):
   - `commit-boost` - Commit-boost based infrastructure
   - `mock` - Mock builder for testing
   - [More details on PBS implementation](./README.md#proposer-builder-separation-pbs-emulation).
-- Spin up and connect a [JSON RPC Snooper](https://github.com/ethDreamer/json_rpc_snoop) to the network log responses & requests between the EL engine API and the CL client.
-- Specify extra parameters to be passed in for any of the: CL client Beacon, and CL client validator, and/or EL client containers
+- Spin up and connect a [JSON RPC Snooper](https://github.com/ethDreamer/json_rpc_snoop) to the network to log responses & requests between the EL engine API and the CL client.
+- Specify extra parameters to be passed in for any of the CL client Beacon, CL client validator, and/or EL client containers
 - Specify the required parameters for the nodes to reach an external block building network
 - Generate keystores for each node in parallel
 - Spin up [TrueBlocks](https://github.com/TrueBlocks/trueblocks-core) (`chifra daemon`) to serve the chifra REST API on port 8080 (`/status`, `/blocks`, `/list`, `/chunks`, etc.). The scraper isn't started automatically; POST `/scrape` (or run `chifra scrape` against the same data dir) when you want to build the local [Unchained Index](https://trueblocks.io/docs/install/get-the-index/). Auto-tunes scrape parameters for devnets vs public networks.
@@ -34,7 +34,7 @@ Optional features (enabled via flags or parameter files at runtime):
 ## Quickstart
 
 1. [Install Docker & start the Docker Daemon if you haven't done so already][docker-installation]
-2. [Install the Kurtosis CLI, or upgrade it to the latest version if it's already installed][kurtosis-cli-installation]
+2. [Install the Kurtosis CLI, or upgrade it to the latest version if it's already installed][kurtosis-cli-installation]. This package requires Kurtosis 1.23.0 or newer.
 3. Run the package with default configurations from the command line:
 
    ```bash
@@ -67,11 +67,11 @@ When running on a public testnet using a cloud provider's Kubernetes cluster, th
 
 To mitigate these issues, you can use the `el_volume_size` and `cl_volume_size` flags to override the default settings locally. This allows you to allocate more storage to the EL and CL clients, which can help accommodate faster state growth and improve syncing performance. However, keep in mind that increasing the volume size may also increase your cloud provider costs. Always monitor your usage and adjust as necessary to balance performance and cost.
 
-For optimal performance, we recommend using a cloud provider that allows you to provision Kubernetes clusters with fast persistent storage or self hosting your own Kubernetes cluster with fast persistent storage.
+For optimal performance, we recommend using a cloud provider that allows you to provision Kubernetes clusters with fast persistent storage or self-hosting your own Kubernetes cluster with fast persistent storage.
 
 ### Shadowforking
 
-In order to enable shadowfork capabilities, you can use the `network_params.network` flag. The expected value is the name of the network you want to shadowfork followed by `-shadowfork`. Please note that `persistent` configuration parameter has to be enabled for shadowforks to work! Current limitation on k8s is it is only working on a single node cluster. For example, to shadowfork the Hoodi testnet, you can use the following command:
+In order to enable shadowfork capabilities, you can use the `network_params.network` flag. The expected value is the name of the network you want to shadowfork followed by `-shadowfork`. Please note that the `persistent` configuration parameter has to be enabled for shadowforks to work! The current limitation on k8s is that it only works on a single-node cluster. For example, to shadowfork the Hoodi testnet, you can use the following command:
 
 ```yaml
 ...
@@ -220,7 +220,7 @@ In effect, A's nginx plays the same role for B that the GitHub-hosted `network-c
 
 #### Limits / gotchas
 
-- The two enclaves must reside on a network where B's curl/discovery containers can reach A's published nginx port and EL/CL public ports. Same-host works because Docker publishes ports on the host's interfaces; cross-host works as long as the NAT IP set on A is routable from B.
+- The two enclaves must reside on a network where B's curl/discovery containers can reach A's published nginx port and EL/CL public ports. With `port_publisher` enabled, the package publishes A's nginx port and its EL/CL P2P ports on all host interfaces for this; every other port is published on `127.0.0.1` only, and without `port_publisher` so is nginx. Same-host works through the host's own address; cross-host works as long as the NAT IP set on A is routable from B.
 - A's nginx snapshot is taken at A's startup. If A restarts and gets new node identities, B must be torn down and redeployed against the new bundle.
 - Geth snap-sync brittleness applies as noted above; CL sync is unaffected.
 
@@ -300,9 +300,9 @@ participants:
     el_binary_path: ""
 
     # The log level string that this participant's EL client should log at
-    # If this is emptystring then the global `logLevel` parameter's value will be translated into a string appropriate for the client (e.g. if
+    # If this is an empty string then the global `logLevel` parameter's value will be translated into a string appropriate for the client (e.g. if
     # global `logLevel` = `info` then Geth would receive `3`, Besu would receive `INFO`, etc.)
-    # If this is not emptystring, then this value will override the global `logLevel` setting to allow for fine-grained control
+    # If this is not an empty string, then this value will override the global `logLevel` setting to allow for fine-grained control
     # over a specific participant's logging
     # Set to "custom" (Besu only) to disable global logging settings and leave it up to the client configuration,
     # for example, when using a custom log4j2.xml file
@@ -310,7 +310,7 @@ participants:
 
     # The storage type for the EL client: "full" or "archive"
     # IMPORTANT: Consider updating el_volume_size if you set this
-    # If this is emptystring, each client will use its default behavior:
+    # If this is an empty string, each client will use its default behavior:
     #   - reth, erigon: default to archive (use "full" to save space)
     #   - geth, besu, nethermind: default to full (use "archive" to keep historical data)
     #   - ethereumjs, ethrex, nimbus-eth1: unused (full only?)
@@ -351,13 +351,13 @@ participants:
     el_tolerations: []
 
     # Persistent storage size for the EL client container (in MB)
-    # IMPORTANT: Consider settings this if you are setting el_storage_type
+    # IMPORTANT: Consider setting this if you are setting el_storage_type
     # Defaults to 0, which means that the default size for the client will be used
     # Default values can be found in /src/package_io/constants.star VOLUME_SIZE
     el_volume_size: 0
 
     # Resource management for el containers
-    # CPU is milicores
+    # CPU is millicores
     # RAM is in MB
     # Defaults to 0, which results in no resource limits
     el_min_cpu: 0
@@ -373,7 +373,9 @@ participants:
 
   # CL(Consensus Layer) Specific flags
     # The type of CL client that should be started
-    # Valid values are nimbus, lighthouse, lodestar, teku, prysm, and grandine
+    # Valid values are nimbus, lighthouse, lodestar, teku, prysm, grandine, silver, and ethlambda
+    # silver supports only the mainnet preset, has no validator client of its own (defaults to a lighthouse VC)
+    # and needs `kurtosis run --privileged` for io_uring
     cl_type: lighthouse
 
     # The Docker image that should be used for the CL client; leave blank to use the default for the client type
@@ -384,6 +386,8 @@ participants:
     # - prysm: ethpandaops/prysm-beacon-chain:develop
     # - lodestar: chainsafe/lodestar:latest
     # - grandine: sifrai/grandine:stable
+    # - silver: ethpandaops/silver:main
+    # - ethlambda: ghcr.io/lambdaclass/ethlambda:unstable
     cl_image: ""
 
     # Path to a local CL binary to inject into the container (Docker only)
@@ -402,9 +406,9 @@ participants:
     cl_binary_path: ""
 
     # The log level string that this participant's CL client should log at
-    # If this is emptystring then the global `logLevel` parameter's value will be translated into a string appropriate for the client (e.g. if
+    # If this is an empty string then the global `logLevel` parameter's value will be translated into a string appropriate for the client (e.g. if
     # global `logLevel` = `info` then Teku would receive `INFO`, Prysm would receive `info`, etc.)
-    # If this is not emptystring, then this value will override the global `logLevel` setting to allow for fine-grained control
+    # If this is not an empty string, then this value will override the global `logLevel` setting to allow for fine-grained control
     # over a specific participant's logging
     # Set to "custom" (Teku only) to disable global logging settings and leave it up to the client configuration,
     # for example, when using a custom log4j.xml file
@@ -414,7 +418,7 @@ participants:
     cl_extra_env_vars: {}
 
     # A list of optional extra labels that will be passed to the CL client Beacon container.
-    # Example; cl_extra_labels: {"ethereum-package.partition": "1"}
+    # Example: cl_extra_labels: {"ethereum-package.partition": "1"}
     cl_extra_labels: {}
 
     # A list of optional extra params that will be passed to the CL client Beacon container for modifying its behaviour
@@ -435,7 +439,7 @@ participants:
 
     # A list of tolerations that will be passed to the CL client container
     # Only works with Kubernetes
-    # Example: el_tolerations:
+    # Example: cl_tolerations:
     # - key: "key"
     #   operator: "Equal"
     #   value: "value"
@@ -450,7 +454,7 @@ participants:
     cl_volume_size: 0
 
     # Resource management for cl containers
-    # CPU is milicores
+    # CPU is millicores
     # RAM is in MB
     # Defaults to 0, which results in no resource limits
     cl_min_cpu: 0
@@ -476,7 +480,7 @@ participants:
 
   # VC (Validator Client) Specific flags
     # The type of validator client that should be used
-    # Valid values are nimbus, lighthouse, lodestar, teku, prysm and vero
+    # Valid values are nimbus, lighthouse, lodestar, teku, prysm, vero and ethlambda
     # ( The prysm validator only works with a prysm CL client )
     # Defaults to matching the chosen CL client (cl_type)
     vc_type: ""
@@ -489,6 +493,7 @@ participants:
     # - prysm: ethpandaops/prysm-validator:develop
     # - teku: ethpandaops/teku:master
     # - vero: ghcr.io/serenita-org/vero:latest
+    # - ethlambda: ghcr.io/lambdaclass/ethlambda:unstable
     vc_image: ""
 
     # Path to a local VC binary to inject into the container (Docker only)
@@ -507,17 +512,17 @@ participants:
     vc_binary_path: ""
 
     # The log level string that this participant's validator client should log at
-    # If this is emptystring then the global `logLevel` parameter's value will be translated into a string appropriate for the client (e.g. if
+    # If this is an empty string then the global `logLevel` parameter's value will be translated into a string appropriate for the client (e.g. if
     # global `logLevel` = `info` then Teku would receive `INFO`, Prysm would receive `info`, etc.)
-    # If this is not emptystring, then this value will override the global `logLevel` setting to allow for fine-grained control
+    # If this is not an empty string, then this value will override the global `logLevel` setting to allow for fine-grained control
     # over a specific participant's logging
     vc_log_level: ""
 
     # A list of optional extra env_vars the vc container should spin up with
     vc_extra_env_vars: {}
 
-    # A list of optional extra labels that will be passed to the validator client validator container.
-    # Example; vc_extra_labels: {"ethereum-package.partition": "1"}
+    # A list of optional extra labels that will be passed to the validator client container.
+    # Example: vc_extra_labels: {"ethereum-package.partition": "1"}
     vc_extra_labels: {}
 
     # A list of optional extra params that will be passed to the validator client container for modifying its behaviour
@@ -538,7 +543,7 @@ participants:
 
     # A list of tolerations that will be passed to the validator container
     # Only works with Kubernetes
-    # Example: el_tolerations:
+    # Example: vc_tolerations:
     # - key: "key"
     #   operator: "Equal"
     #   value: "value"
@@ -548,7 +553,7 @@ participants:
     vc_tolerations: []
 
     # Resource management for vc containers
-    # CPU is milicores
+    # CPU is millicores
     # RAM is in MB
     # Defaults to 0, which results in no resource limits
     vc_min_cpu: 0
@@ -567,7 +572,7 @@ participants:
     vc_beacon_node_indices: null
 
     # Count of the number of validators you want to run for a given participant
-    # Default to null, which means that the number of validators will be using the
+    # Defaults to null, which means that the number of validators will be using the
     # network parameter num_validator_keys_per_node
     validator_count: null
 
@@ -590,7 +595,7 @@ participants:
     remote_signer_extra_env_vars: {}
 
     # A list of optional extra labels that will be passed to the remote signer container.
-    # Example; remote_signer_extra_labels: {"ethereum-package.partition": "1"}
+    # Example: remote_signer_extra_labels: {"ethereum-package.partition": "1"}
     remote_signer_extra_labels: {}
 
     # A list of optional extra params that will be passed to the remote signer container for modifying its behaviour
@@ -608,7 +613,7 @@ participants:
     remote_signer_tolerations: []
 
     # Resource management for remote signer containers
-    # CPU is milicores
+    # CPU is millicores
     # RAM is in MB
     # Defaults to 0, which results in no resource limits
     remote_signer_min_cpu: 0
@@ -636,24 +641,24 @@ participants:
     tolerations: []
 
     # Count of nodes to spin up for this participant
-    # Default to 1
+    # Defaults to 1
     count: 1
 
     # Enables Ethereum Metrics Exporter for this participant. Can be set globally.
-    # Defaults null and then set to global ethereum_metrics_exporter_enabled (false)
+    # Defaults to null and then set to global ethereum_metrics_exporter_enabled (false)
     ethereum_metrics_exporter_enabled: null
 
     # Enables Xatu Sentry for this participant. Can be set globally.
-    # Defaults null and then set to global xatu_sentry_enabled (false)
+    # Defaults to null and then set to global xatu_sentry_enabled (false)
     xatu_sentry_enabled: null
 
     # Prometheus additional configuration for a given participant prometheus target.
     # Execution, beacon and validator client targets on prometheus will include this
     # configuration.
     prometheus_config:
-      # Scrape interval to be used. Default to 15 seconds
+      # Scrape interval to be used. Defaults to 15 seconds
       scrape_interval: 15s
-      # Additional labels to be added. Default to empty
+      # Additional labels to be added. Defaults to empty
       labels: {}
 
     # Buildoor (a self-contained block builder) is configured independently of the
@@ -685,7 +690,7 @@ participants:
 
     # Participant flag for keymanager api
     # This will open up http ports to your validator services!
-    # Defaults null and then set to default global keymanager_enabled (false)
+    # Defaults to null and then set to default global keymanager_enabled (false)
     keymanager_enabled: null
 
     # Per-participant override for checkpoint sync. If set, this will override the global checkpoint_sync_enabled flag for this participant.
@@ -726,6 +731,8 @@ network_params:
   # Defaults to "kurtosis"
   # You can sync any public network by setting this to the network name (e.g. "mainnet", "sepolia", "hoodi")
   # You can sync any devnet by setting this to its name (e.g. "peerdas-devnet-N", "fusaka-devnet-N", "berlinterop-devnet-N")
+  # Devnet names outside the "-devnet-N" / "-hsf-N" / "-gsf-N" / "-ssf-N" convention (e.g. "glamsterdam-msf-N") are
+  # looked up in cartographoor (https://github.com/ethpandaops/cartographoor), which lists every ethpandaops devnet
   # You can sync from another running kurtosis enclave by setting this to "kt-<host>:<nginx-port>"
   # (see "Syncing one enclave from another" above)
   network: "kurtosis"
@@ -733,7 +740,7 @@ network_params:
   # The network ID of the network.
   network_id: "3151908"
 
-  # The address of the staking contract address on the Eth1 chain
+  # The address of the staking contract on the Eth1 chain
   deposit_contract_address: "0x00000000219ab540356cBB839Cbe05303d7705Fa"
 
   # Number of seconds per slot on the Beacon chain
@@ -773,13 +780,9 @@ network_params:
   # Defaults to 7500 basis points (75% of slot duration)
   view_freeze_cutoff_bps: 7500
 
-  # Inclusion list submission due timing
-  # Defaults to 6667 basis points (~67% of slot duration)
-  inclusion_list_submission_due_bps: 6667
-
-  # Proposer inclusion list cutoff timing
-  # Defaults to 9167 basis points (~92% of slot duration)
-  proposer_inclusion_list_cutoff_bps: 9167
+  # Inclusion list due timing
+  # Defaults to 7500 basis points (75% of slot duration)
+  inclusion_list_due_bps: 7500
 
   # Maximum request blocks for Deneb fork
   # Defaults to 128
@@ -863,7 +866,7 @@ network_params:
   # Defaults to 2048
   eth1_follow_distance: 2048
 
-  # The number of epochs to wait validators to be able to withdraw
+  # The number of epochs to wait for validators to be able to withdraw
   # Defaults to 256 epochs ~27 hours
   min_validator_withdrawability_delay: 256
 
@@ -876,8 +879,14 @@ network_params:
   # Defaults to true
   deploy_eip8282_contracts: true
 
+  # Whether to include the EIP-8483 validator and builder PQ registration
+  # predeploys in genesis when eip8483_fork_epoch is scheduled (requires
+  # ethereum-genesis-generator >= 6.2.11)
+  # Defaults to true
+  deploy_eip8483_contracts: true
+
   # The period of the shard committee
-  # Defaults to 256 epoch ~27 hours
+  # Defaults to 256 epochs ~27 hours
   shard_committee_period: 256
 
   # The epoch at which the deneb/electra/fulu forks are set to occur. Note: PeerDAS and Electra clients are currently
@@ -952,16 +961,16 @@ network_params:
   # Defaults to 18446744073709551615
   heze_fork_epoch: 18446744073709551615
 
+  # EIP-8483 fork epoch
+  # Defaults to 18446744073709551615
+  eip8483_fork_epoch: 18446744073709551615
+
   # Temporary hack while FOCIL is kept separate from frames: disables the Heze
   # fork on the CL side (HEZE_FORK_EPOCH pinned to max uint64 in the CL config)
   # while the EL still activates bogota at heze_fork_epoch.
-  # Also auto-enabled when any participant image tag contains "frame".
+  # Also auto-enabled when any participant image contains "frame" or "bogota".
   # Defaults to false
   frames_enabled: false
-
-  # EIP-8198 (quick slots) fork epoch, must be >= heze_fork_epoch
-  # Defaults to 18446744073709551615
-  eip8198_fork_epoch: 18446744073709551615
 
 
   # Preset for the network
@@ -1013,7 +1022,7 @@ network_params:
   perfect_peerdas_enabled: false
 
   # Gas limit for the network
-  # Default to 0, but bumped to 200000000 when gloas_fork_epoch is set (not far-future)
+  # Defaults to 0, but bumped to 200000000 when gloas_fork_epoch is set (not far-future)
   # If set to 0, the gas limit will be set to the default gas limit for the clients
   # Set this value to gas limit in millionths of a gwei
   # Example: gas_limit: 60000000
@@ -1027,7 +1036,9 @@ network_params:
   # recommended maximum gas limit
   # Requires Gloas: every epoch must be >= gloas_fork_epoch, since the
   # CL only drives the gas limit post-Gloas
-  # Defaults to [] (field is emitted as GAS_LIMIT_SCHEDULE: [])
+  # Defaults to a single 200000000 entry at gloas_fork_epoch when Gloas is
+  # scheduled, otherwise [] (field is emitted as GAS_LIMIT_SCHEDULE: [])
+  # Set it explicitly (including []) to override
   # Example:
   # gas_limit_schedule:
   #   - epoch: 256
@@ -1035,15 +1046,6 @@ network_params:
   #   - epoch: 512
   #     gas_limit: 150000000
   gas_limit_schedule: []
-
-  # EIP-8198 slot duration changes after genesis (epoch 0 uses slot_duration_ms)
-  # The first entry must be at eip8198_fork_epoch
-  # Defaults to []
-  # Example:
-  # slot_duration_schedule:
-  #   - epoch: 256
-  #     slot_duration_ms: 10000
-  slot_duration_schedule: []
 
 
   # BPO
@@ -1079,32 +1081,38 @@ network_params:
   bpo_5_base_fee_update_fraction: 0
 
   # Withdrawal type - available options (0x00, 0x01, 0x02)
-  # Default to "0x00"
-  withdrawal_type: "0x00"
+  # Defaults to "0x02"
+  withdrawal_type: "0x02"
 
   # Withdrawal address
-  # Default to "0x8943545177806ED17B9F23F0a21ee5948eCaa776" - 0 address of mnemonic
+  # Defaults to "0x8943545177806ED17B9F23F0a21ee5948eCaa776" - 0 address of mnemonic
   withdrawal_address: "0x8943545177806ED17B9F23F0a21ee5948eCaa776"
 
   # Validator balance (available ranges: 32-2048)
-  # Default to 32 ETH
+  # Defaults to 32 ETH
   validator_balance: 32
 
   # Minimum number of epochs for data column sidecars requests
-  # Default to 4096
+  # Defaults to 4096
   min_epochs_for_data_column_sidecars_requests: 4096
 
   # Number of ePBS builders to register at genesis with 0xB0 withdrawal credentials
-  # Requires gloas_fork_epoch to be 0 (GLOAS at genesis)
-  # Default to 0
+  # (written to state.builders). Requires gloas_fork_epoch to be 0 (GLOAS at genesis).
+  # Buildoor instances (buildoor_params.instances / mev_type: buildoor) are handed
+  # these builders first, in launch order, so they skip the lifecycle deposit; note
+  # that per spec (is_active_builder) a genesis builder can only bid once epoch 1 is
+  # finalized (deposit_epoch 0 < finalized_checkpoint.epoch), i.e. from ~epoch 3.
+  # Defaults to 0
   builder_count: 0
 
   # Balance of each builder in ETH
-  # Default to 100 ETH
+  # Defaults to 100 ETH
   builder_balance: 100
 
   # Mnemonic used to derive builder BLS keys. Genesis-registered builders use
-  # indices 0..builder_count-1; buildoor instances use the following indices.
+  # indices 0..builder_count-1; buildoor instances are assigned indices in launch
+  # order, so the first builder_count of them run the genesis builders and any
+  # further ones derive the next free index and onboard via lifecycle deposit.
   # Deliberately distinct from preregistered_validator_keys_mnemonic so builder
   # keys can never collide with validator keys.
   builder_keys_mnemonic: "baby envelope toddler valid pottery buddy cash spare such hedgehog ring ramp item seminar rely select advance knife cruel cereal left father model tissue"
@@ -1238,7 +1246,7 @@ prometheus_params:
   storage_tsdb_retention_time: "1d"
   storage_tsdb_retention_size: "512MB"
   # Resource management for prometheus container
-  # CPU is milicores
+  # CPU is millicores
   # RAM is in MB
   min_cpu: 10
   max_cpu: 1000
@@ -1259,7 +1267,7 @@ grafana_params:
   # pointing at your own repo instead.
   additional_dashboards: []
   # Resource management for grafana container
-  # CPU is milicores
+  # CPU is millicores
   # RAM is in MB
   min_cpu: 10
   max_cpu: 1000
@@ -1286,38 +1294,38 @@ bootnodoor_params:
 
 # Configuration place for zkboost - https://github.com/eth-act/zkboost
 # The dashboard is automatically enabled when grafana is in additional_services.
+# Participant cl_extra_params:
+#   --execution-endpoint=http://<instance>:3000
+#     Sends the Engine API of the participant through that zkboost instance.
+#     Each instance needs exactly one such participant, which also sets --proof-engine.
+#   --proof-engine
+#     Enables the proof engine with the built-in verifier config of Lighthouse.
+#   --proof-engine=<path>
+#     Uses the verifier config at <path>. Add the file with extra_files and mount it with cl_extra_mounts.
 zkboost_params:
   # zkboost docker image to use
   # Defaults to the latest image
   image: "ghcr.io/eth-act/zkboost/zkboost:latest"
   # List of zkboost instances, each running a separate zkboost container.
-  # Each instance watches one EL participant for new blocks.
   #   name (required): Kurtosis service name, must be unique across instances
-  #   el_participant_index (required): index of the EL participant to connect to (must not be el_type=None)
-  # Defaults to a single instance named "zkboost" connected to the first EL participant.
+  #   zkvms: zkVM backend configurations of this instance (default: zkvms below)
+  # Defaults to a single instance named "zkboost".
   instances:
     - name: zkboost
-      el_participant_index: 0
   # List of zkVM backend configurations.
-  # If empty or not set, a mock reth-zisk zkvm is auto-configured with
-  # random timing scaled to slot duration. Each entry must have a unique proof_type.
+  # Each entry must have a unique proof_type. If empty, zkboost only proxies the Engine API.
   #
   # Common fields for all entries:
   #   kind (required): the zkVM backend type
-  #     "mock"     - in-process mock backend for testing, no real proving
-  #     "ere"      - launches a GPU ere-server and connects to it
-  #     "external" - connects to an already-deployed prover via HTTP
+  #     "ere"      - launches a GPU ere-server, or connects to endpoint if set
+  #     "cluster"  - connects to an already-deployed ZisK or OpenVM proving cluster
+  #     "mock"     - proves nothing, and submits a mock proof with the public values of the payload
+  #                  and random proof bytes, which a CL without a mock proof verifier rejects
   #   proof_type (required): identifies the EL client + zkVM combination
-  #     "ethrex-openvm", "ethrex-sp1", "ethrex-zisk", "reth-openvm", "reth-sp1", "reth-zisk"
+  #     "ethrex-openvm", "ethrex-sp1", "ethrex-zisk", "reth-openvm", "reth-sp1", "reth-zisk",
+  #     "zesu-zisk", "nimbus-sp1", "nimbus-zisk", "nethermind-sp1", "nethermind-zisk",
+  #     "zilkworm-sp1", "zesu-openvm", "zesu-sp1", "reth-pico"
   #   proof_timeout_secs: timeout for proof generation in seconds (default: 3/4 of slot duration, must be > 0)
-  #
-  # Mock-specific fields (only for kind: mock):
-  #   mock_proving_time: controls simulated proving duration
-  #     { kind: constant, ms: <ms> }                   - fixed duration (default: 2/3 of slot_duration_ms)
-  #     { kind: random, min_ms: <min>, max_ms: <max> } - uniformly random (defaults: min=1/3, max=4/3 of slot)
-  #     { kind: linear, ms_per_mgas: <ms> }            - proportional to block gas (default: 150 ms/Mgas)
-  #   mock_proof_size: simulated proof size in bytes, must be >= 32 (default: 131072 / 128 KiB)
-  #   mock_failure: whether to simulate proving failures (default: false)
   #
   # ere-specific fields (only for kind: ere):
   #   PREREQUISITE: Running an ere-server with GPU support requires the
@@ -1328,16 +1336,12 @@ zkboost_params:
   #     "default-runtime": "nvidia"
   #   and restart Docker.
   #
-  #   image (required): docker image for the ere-server
-  #   program_url: URL to download the EVM program binary (or use program_path for a path
-  #     already present in the image)
-  #   port: port the ere-server listens on (default 3000)
   #   image: docker image for the ere-server (default: resolved from zkboost's
   #     pinned ere version in its Cargo.toml)
   #   elf_url: HTTPS URL of the guest ELF to prove. ere-server fetches it
   #     itself at startup. (default: resolved from zkboost's pinned ere-guests
   #     version).
-  #   gpu: GPU configuration (default: no GPU)
+  #   gpu (required unless endpoint is set): GPU configuration
   #     count: number of GPUs to allocate (default 0)
   #         NOTE: if more than one ere service uses gpu.count, Docker will assign
   #         the same GPU(s) to all of them. Use gpu.device_ids instead when running
@@ -1345,8 +1349,8 @@ zkboost_params:
   #     device_ids: list of specific GPU device IDs to pin to this service (default [])
   #         Use this to assign distinct GPUs across multiple ere services
   #         (e.g. ["0"] for the first service and ["1"] for the second).
-  #     shm_size: shared memory size in MB (default 0)
-  #     ulimits: ulimit overrides as a map (default {})
+  #     shm_size: shared memory size in MB (default 0, or 32768 for ZisK)
+  #     ulimits: ulimit overrides as a map (default {}, or {memlock: -1} for ZisK)
   #     driver: GPU driver to use (default "nvidia")
   #         Accepts a string shorthand or a per-backend dict:
   #         - string: used directly as the Docker DeviceRequest driver; Kubernetes resource
@@ -1356,36 +1360,37 @@ zkboost_params:
   #         - dict: explicit per-backend override
   #           e.g. {docker: "amd", kubernetes: "amd.com/gpu"}
   #   env: extra environment variables as a map (default {})
+  #     Entries override the defaults RUST_LOG=info, for OpenVM, ERE_OPENVM_SETUP_ON_INIT=1 and, for ZisK,
+  #     ERE_ZISK_SETUP_ON_INIT=1 and a RUST_LOG with the ZisK modules at warn.
+  #   endpoint: HTTP URL of a running ere-server. If set, nothing is launched.
   #
-  # external-specific fields (only for kind: external):
-  #   endpoint (required): full HTTP URL of the already-deployed prover
+  # mock-specific fields (only for kind: mock):
+  #   mock_proving_time: simulated proving time (default: { kind: constant, ms: <1/2 of slot duration> })
+  #     { kind: constant, ms: <ms> }, { kind: random, min_ms: <ms>, max_ms: <ms> },
+  #     or { kind: linear, ms_per_mgas: <ms> }
+  #   mock_proof_size: size of the proof data in bytes (default 262144, min 128)
+  #   mock_failure: always fails the proof if true (default false)
+  #
+  # cluster-specific fields (only for kind: cluster):
+  #   endpoint (required): endpoint of the running proving cluster
+  #   elf_url: HTTPS URL of the guest ELF (default: resolved from zkboost's pinned ere-guests version)
   #
   # example:
-  # - kind: mock
-  #   proof_type: ethrex-zisk
-  #   mock_proving_time: { kind: constant, ms: 5000 }
-  #   mock_proof_size: 1024
-  # - kind: mock
-  #   proof_type: reth-zisk
-  #   mock_proving_time: { kind: random, min_ms: 2000, max_ms: 8000 }
-  # - kind: mock
-  #   proof_type: reth-sp1
-  #   mock_proving_time: { kind: linear, ms_per_mgas: 150 }
   # - kind: ere
   #   proof_type: reth-zisk
-  #   image: "ghcr.io/eth-act/ere/ere-server-zisk:latest"
-  #   elf_url: "https://github.com/eth-act/ere-guests/releases/download/v0.13.0/stateless-validator-reth-zisk.elf"
   #   gpu:
   #     count: 1
   #     driver: "nvidia"
-  # - kind: external
-  #   proof_type: reth-zisk
+  # - kind: ere
+  #   proof_type: ethrex-zisk
   #   endpoint: "http://my-prover:3000"
-  zkvms:
-    - kind: mock
-      proof_type: reth-zisk
-      mock_proving_time: { kind: random, min_ms: 2000, max_ms: 8000 }
-      mock_proof_size: 1024
+  # - kind: cluster
+  #   proof_type: reth-openvm
+  #   endpoint: "http://openvm-cluster:3000"
+  # - kind: mock
+  #   proof_type: reth-sp1
+  #   mock_proving_time: { kind: random, min_ms: 2000, max_ms: 8000 }
+  zkvms: []
   # RUST_LOG defaults to "info,zkboost=debug" if not set; other vars pass through unchanged.
   env:
     RUST_LOG: "info,zkboost=debug"
@@ -1393,7 +1398,7 @@ zkboost_params:
 # Configuration place for tempo tracing backend
 tempo_params:
   # Resource management for tempo container
-  # CPU is milicores
+  # CPU is millicores
   # RAM is in MB
   min_cpu: 10
   max_cpu: 1000
@@ -1493,11 +1498,11 @@ snooper_params:
 ethereum_metrics_exporter_enabled: false
 
 # Parallelizes keystore generation so that each node has keystores being generated in their own container
-# This will result in a large number of containers being spun up than normal. We advise users to only enable this on a sufficiently large machine or in the cloud as it can be resource consuming on a single machine.
+# This will result in a larger number of containers being spun up than normal. We advise users to only enable this on a sufficiently large machine or in the cloud as it can be resource consuming on a single machine.
 parallel_keystore_generation: false
 
 # Disable peer scoring to prevent nodes impacted by faults from being permanently ejected from the network
-# Default to false
+# Defaults to false
 disable_peer_scoring: false
 
 # Whether the environment should be persistent; this is WIP and is slowly being rolled out across services
@@ -1572,7 +1577,7 @@ mempool_bridge_params:
 #              Supports both legacy builder API and ePBS bidding. No separate relay infrastructure or builder participant needed.
 #              DEPRECATED: this single shared-builder mode will be dropped after the gloas fork. Use
 #              `buildoor_params.instances` for dedicated per-participant builders instead.
-# We have seen instances of multibuilder instances failing to start mev-relay-api with non zero epochs
+# We have seen instances of multibuilder instances failing to start mev-relay-api with non-zero epochs
 mev_type: null
 
 # Parameters if MEV is used
@@ -1608,9 +1613,9 @@ mev_params:
   # Prometheus additional configuration for the mev builder participant.
   # Execution, beacon and validator client targets on prometheus will include this configuration.
   mev_builder_prometheus_config:
-    # Scrape interval to be used. Default to 15 seconds
+    # Scrape interval to be used. Defaults to 15 seconds
     scrape_interval: 15s
-    # Additional labels to be added. Default to empty
+    # Additional labels to be added. Defaults to empty
     labels: {}
   # Image to use for mock mev
   mock_mev_image: ethpandaops/rustic-builder:main
@@ -1671,7 +1676,9 @@ buildoor_params:
   # cannot be combined with the (deprecated) network-wide `mev_type: buildoor`.
   # Each instance is its own builder; with lifecycle enabled (default) it onboards
   # itself after genesis, so genesis builder registration is not required and gloas
-  # may activate at any epoch.
+  # may activate at any epoch. With network_params.builder_count > 0 the first
+  # builder_count instances (in launch order) instead run the genesis-registered
+  # builders and need no deposit.
   # Each entry may set an optional `image` to override buildoor_params.image for
   # just that instance (A/B testing).
   # Defaults to [] (no per-participant buildoors).
@@ -1717,7 +1724,7 @@ nginx_port: 9090
 
 # Global tolerations that will be passed to all containers (unless overridden by a more specific toleration)
 # Only works with Kubernetes
-# Example: tolerations:
+# Example: global_tolerations:
 # - key: "key"
 #   operator: "Equal"
 #   value: "value"
@@ -1739,7 +1746,7 @@ keymanager_enabled: false
 
 # Global flag to enable checkpoint sync across the network
 # When enabled, EL clients that support it (geth, besu, nethermind, ethrex) default to snap sync instead of full sync
-# Default to false
+# Defaults to false
 checkpoint_sync_enabled: false
 
 # Global flag to set checkpoint sync url
@@ -1750,7 +1757,7 @@ spamoor_params:
   # The image to use for spamoor
   image: ethpandaops/spamoor:latest
   # Resource management for spamoor
-  # CPU is milicores
+  # CPU is millicores
   # RAM is in MB
   min_cpu: 10
   max_cpu: 1000
@@ -1786,7 +1793,7 @@ disruptoor_params:
   # The image to use for disruptoor
   image: ethpandaops/disruptoor:latest
   # Resource management for disruptoor
-  # CPU is milicores
+  # CPU is millicores
   # RAM is in MB
   min_cpu: 100
   max_cpu: 1000
@@ -1832,7 +1839,7 @@ slashoor_params:
   # The image to use for slashoor
   image: ethpandaops/slashoor:latest
   # Resource management for slashoor
-  # CPU is milicores
+  # CPU is millicores
   # RAM is in MB
   min_cpu: 100
   max_cpu: 1000
@@ -1866,7 +1873,7 @@ slashoor_params:
 # Ethereum genesis generator params
 ethereum_genesis_generator_params:
   # The image to use for ethereum genesis generator
-  image: ethpandaops/ethereum-genesis-generator:6.2.3
+  image: ethpandaops/ethereum-genesis-generator:6.2.11
   # Pass custom environment variables to the genesis generator (e.g. MY_VAR: my_value)
   extra_env: {}
 
@@ -2267,14 +2274,14 @@ participants:
 
 ## Custom labels for Docker and Kubernetes
 
-There are 6 custom labels that can be used to identify the nodes in the network. These labels are used to identify the nodes in the network and can be used to run chaos tests on specific nodes. An example for these labels are as follows:
+There are 6 custom labels that can be used to identify the nodes in the network. These labels are used to identify the nodes in the network and can be used to run chaos tests on specific nodes. An example of these labels is as follows:
 
 Execution Layer (EL) nodes:
 
 ```sh
   "kurtosistech.com.custom/ethereum-package.client": "geth",
   "kurtosistech.com.custom/ethereum-package.client-image": "ethereum-client-go-latest",
-  "kurtosistech.com.custom/ethereum-package.client-language:": "go",
+  "kurtosistech.com.custom/ethereum-package.client-language": "go",
   "kurtosistech.com.custom/ethereum-package.client-type": "execution",
   "kurtosistech.com.custom/ethereum-package.connected-client": "lighthouse",
   "kurtosistech.com.custom/ethereum-package.node-index": "1",
@@ -2285,7 +2292,7 @@ Consensus Layer (CL) nodes - Beacon:
 ```sh
   "kurtosistech.com.custom/ethereum-package.client": "lighthouse",
   "kurtosistech.com.custom/ethereum-package.client-image": "sigp-lighthouse-latest",
-  "kurtosistech.com.custom/ethereum-package.client-language:": "rust",
+  "kurtosistech.com.custom/ethereum-package.client-language": "rust",
   "kurtosistech.com.custom/ethereum-package.client-type": "beacon",
   "kurtosistech.com.custom/ethereum-package.connected-client": "geth",
   "kurtosistech.com.custom/ethereum-package.node-index": "1",
@@ -2296,7 +2303,7 @@ Consensus Layer (CL) nodes - Validator:
 ```sh
   "kurtosistech.com.custom/ethereum-package.client": "lighthouse",
   "kurtosistech.com.custom/ethereum-package.client-image": "sigp-lighthouse-latest",
-  "kurtosistech.com.custom/ethereum-package.client-language:": "rust",
+  "kurtosistech.com.custom/ethereum-package.client-language": "rust",
   "kurtosistech.com.custom/ethereum-package.client-type": "validator",
   "kurtosistech.com.custom/ethereum-package.connected-client": "geth",
   "kurtosistech.com.custom/ethereum-package.node-index": "1",
@@ -2304,14 +2311,14 @@ Consensus Layer (CL) nodes - Validator:
 
 - `ethereum-package.client` describes which client is running on the node.
 - `ethereum-package.client-image` describes the image that is used for the client.
-- `ethereum-package.client-type` describes the type of client that is running on the node (`execution`,`beacon` or `validator`).
+- `ethereum-package.client-type` describes the type of client that is running on the node (`execution`, `beacon` or `validator`).
 - `ethereum-package.connected-client` describes the CL/EL client that is connected to the EL/CL client.
 - `ethereum-package.client-language` describes the implementation language of the running service.
 - `ethereum-package.node-index` describes the index of the node (participant) that the service belongs to.
 
 ## Proposer Builder Separation (PBS) emulation
 
-To spin up the network of Ethereum nodes with an external block building network (using Flashbot's `mev-boost` protocol), simply use:
+To spin up the network of Ethereum nodes with an external block building network (using Flashbots' `mev-boost` protocol), simply use:
 
 ```bash
 kurtosis run github.com/ethpandaops/ethereum-package '{"mev_type": "flashbots"}'
@@ -2319,11 +2326,11 @@ kurtosis run github.com/ethpandaops/ethereum-package '{"mev_type": "flashbots"}'
 
 Starting your network up with `"mev_type": "flashbots"` will instantiate and connect the following infrastructure to your network:
 
-1. `Flashbot's block builder & CL validator + beacon` - A modified Geth client that builds blocks. The CL validator and beacon clients are lighthouse clients configured to receive payloads from the relay.
+1. `Flashbots' block builder & CL validator + beacon` - A modified Geth client that builds blocks. The CL validator and beacon clients are lighthouse clients configured to receive payloads from the relay.
 2. `mev-relay-api` - Services that provide APIs for (a) proposers, (b) block builders, (c) data
 3. `mev-relay-website` - A website to monitor payloads that have been delivered
 4. `mev-relay-housekeeper` - Updates known validators, proposer duties, and more in the background. Only a single instance of this should run.
-5. `mev-boost` - open-source middleware instantiated for each EL/Cl pair in the network, including the builder
+5. `mev-boost` - open-source middleware instantiated for each EL/CL pair in the network, including the builder
 
 The package also supports other MEV implementations:
 
@@ -2337,7 +2344,7 @@ Each implementation provides different features and performance characteristics 
 <details>
     <summary>Caveats when using "mev_type": "flashbots"</summary>
 
-- Validators (64 per node by default, so 128 in the example in this guide) will get registered with the relay automatically after the 1st epoch. This registration process is simply a configuration addition to the mev-boost config - which Kurtosis will automatically take care of as part of the set up. This means that the mev-relay infrastructure only becomes aware of the existence of the validators after the 1st epoch.
+- Validators (64 per node by default, so 128 in the example in this guide) will get registered with the relay automatically after the 1st epoch. This registration process is simply a configuration addition to the mev-boost config - which Kurtosis will automatically take care of as part of the setup. This means that the mev-relay infrastructure only becomes aware of the existence of the validators after the 1st epoch.
 - After the 3rd epoch, the mev-relay service will begin to receive execution payloads (eth_sendPayload, which does not contain transaction content) from the mev-builder service (or mock-builder in mock-mev mode).
 - Validators will start to receive validated execution payload headers from the mev-relay service (via mev-boost) after the 4th epoch. The validator selects the most valuable header, signs the payload, and returns the signed header to the relay - effectively proposing the payload of transactions to be included in the soon-to-be-proposed block. Once the relay verifies the block proposer's signature, the relay will respond with the full execution payload body (incl. the transaction contents) for the validator to use when proposing a SignedBeaconBlock to the network.
 
@@ -2413,7 +2420,7 @@ For this to work, we need a network of 16 nodes running, so each node would cust
 
 Here's a table of the private keys that can be used to create the nodes:
 
-| nodeId | sep256k1 privKey | columns |
+| nodeId | secp256k1 privKey | columns |
 |--------|-------------|---------|
 | 0x9908...4159 | 0x86e8...4c8d | 17, 51, 52, 76, 103, 113, 117, 118 |
 | 0xacd4...84e1 | 0xe156...c0da | 24, 35, 78, 80, 101, 107, 114, 122 |

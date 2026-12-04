@@ -461,6 +461,19 @@ def run(plan, args={}):
                     + participant.cl_type
                     + "/node-key-file-{0}.json".format(index + 1)
                 )
+            elif participant.cl_type == constants.CL_TYPE.silver:
+                raw_node_key = (
+                    static_files.PEERDAS_NODE_KEY_FILEPATH
+                    + constants.CL_TYPE.teku
+                    + "/node-key-file-{0}".format(index + 1)
+                )
+            elif participant.cl_type == constants.CL_TYPE.ethlambda:
+                # ethlambda reads the same plain-hex secp256k1 key as teku
+                raw_node_key = (
+                    static_files.PEERDAS_NODE_KEY_FILEPATH
+                    + constants.CL_TYPE.teku
+                    + "/node-key-file-{0}".format(index + 1)
+                )
             else:
                 raw_node_key = (
                     static_files.PEERDAS_NODE_KEY_FILEPATH
@@ -627,11 +640,13 @@ def run(plan, args={}):
     mev_endpoint_names = []
     buildoor_api_urls = []
     # Builder BLS keys derive from the dedicated builder mnemonic (distinct from
-    # the validator mnemonic, so no validator collision is possible): genesis
-    # builders occupy indices 0..builder_count-1 and every buildoor gets the next
-    # index after them. The counter is shared between the mev_type buildoor and
-    # the dedicated buildoor instances so no two buildoors (nor the genesis
-    # builders) ever derive the same key.
+    # the validator mnemonic, so no validator collision is possible). Buildoors
+    # are handed indices in launch order: the first builder_count of them get
+    # the genesis-registered builders (indices 0..builder_count-1, already in
+    # state.builders so no lifecycle deposit is needed) and every further one
+    # gets the next free index and onboards itself via its lifecycle deposit.
+    # The counter is shared between the mev_type buildoor and the dedicated
+    # buildoor instances so no two buildoors ever derive the same key.
     buildoor_builder_index = 0
     # passed external relays get priority
     # perhaps add mev_type External or remove this
@@ -686,7 +701,7 @@ def run(plan, args={}):
             all_el_contexts[0].dns_name,
             all_el_contexts[0].engine_rpc_port_num,
         )
-        mev_buildoor_key_index = network_params.builder_count + buildoor_builder_index
+        mev_buildoor_key_index = buildoor_builder_index
         buildoor_builder_index += 1
         buildoor_endpoints = buildoor.launch_buildoor(
             plan,
@@ -870,12 +885,12 @@ def run(plan, args={}):
             )
             # Each instance is its own builder with its own builder BLS key,
             # derived by buildoor from the builder mnemonic at the next free
-            # index after the genesis-registered builders, so they do not
-            # collide. The builder is onboarded after genesis via its lifecycle
-            # deposit (buildoor_params.lifecycle), not registered at genesis.
-            instance_builder_key_index = (
-                network_params.builder_count + buildoor_builder_index
-            )
+            # index, so they do not collide. Indices below builder_count are
+            # genesis-registered builders (already in state.builders, active as
+            # soon as their deposit_epoch 0 is finalized); any further index is
+            # onboarded after genesis via its lifecycle deposit
+            # (buildoor_params.lifecycle).
+            instance_builder_key_index = buildoor_builder_index
             buildoor_builder_index += 1
             buildoor_endpoints = buildoor.launch_buildoor(
                 plan,
@@ -1094,6 +1109,10 @@ def run(plan, args={}):
                 args_with_right_defaults.docker_cache_params,
                 el_cl_data_files_artifact_uuid,
                 buildoor_api_urls,
+                allow_mock_proofs=(
+                    "zkboost" in args_with_right_defaults.additional_services
+                    and zkboost.has_mock_zkvms(args_with_right_defaults.zkboost_params)
+                ),
             )
             plan.print("Successfully launched dora")
         elif additional_service == "checkpointz":
@@ -1370,6 +1389,7 @@ def run(plan, args={}):
             zkboost_metrics_jobs = zkboost.launch_zkboost(
                 plan,
                 zkboost_config_template,
+                args_with_right_defaults.participants,
                 all_participants,
                 args_with_right_defaults.zkboost_params,
                 global_node_selectors,

@@ -26,6 +26,8 @@ DEFAULT_CL_IMAGES = {
     "grandine": "sifrai/grandine:stable",
     "consensoor": "ethpandaops/consensoor:main",
     "caplin": "ethpandaops/caplin:main",
+    "silver": "ethpandaops/silver:main",
+    "ethlambda": "ghcr.io/lambdaclass/ethlambda:unstable",
 }
 
 DEFAULT_CL_IMAGES_MINIMAL = {
@@ -37,6 +39,7 @@ DEFAULT_CL_IMAGES_MINIMAL = {
     "grandine": "ethpandaops/grandine:develop-minimal",
     "consensoor": "ethpandaops/consensoor:main",
     "caplin": "ethpandaops/caplin:main",
+    "ethlambda": "ghcr.io/lambdaclass/ethlambda:unstable",
 }
 
 DEFAULT_VC_IMAGES = {
@@ -48,6 +51,7 @@ DEFAULT_VC_IMAGES = {
     "grandine": "sifrai/grandine:stable",
     "vero": "ghcr.io/serenita-org/vero:latest",
     "consensoor": "ethpandaops/consensoor:main",
+    "ethlambda": "ghcr.io/lambdaclass/ethlambda:unstable",
 }
 
 DEFAULT_VC_IMAGES_MINIMAL = {
@@ -59,6 +63,7 @@ DEFAULT_VC_IMAGES_MINIMAL = {
     "grandine": "ethpandaops/grandine:develop-minimal",
     "vero": "ghcr.io/serenita-org/vero:latest",
     "consensoor": "ethpandaops/consensoor:main",
+    "ethlambda": "ghcr.io/lambdaclass/ethlambda:unstable",
 }
 
 DEFAULT_REMOTE_SIGNER_IMAGES = {
@@ -97,58 +102,6 @@ ATTR_TO_BE_SKIPPED_AT_ROOT = (
     "ethereum_genesis_generator_params",
     "trueblocks_params",
 )
-
-
-def validate_slot_duration_schedule(network_params):
-    eip8198_fork_epoch = network_params["eip8198_fork_epoch"]
-    schedule = network_params["slot_duration_schedule"]
-
-    if eip8198_fork_epoch != constants.FAR_FUTURE_EPOCH:
-        if network_params["heze_fork_epoch"] > eip8198_fork_epoch:
-            fail(
-                "eip8198_fork_epoch ({0}) must be >= heze_fork_epoch ({1})".format(
-                    eip8198_fork_epoch, network_params["heze_fork_epoch"]
-                )
-            )
-        if network_params["frames_enabled"]:
-            fail("eip8198_fork_epoch can't be combined with frames_enabled")
-
-    previous_epoch = 0
-    for index, entry in enumerate(schedule):
-        if type(entry) != "dict" or sorted(entry.keys()) != [
-            "epoch",
-            "slot_duration_ms",
-        ]:
-            fail(
-                "slot_duration_schedule entries need exactly 'epoch' and 'slot_duration_ms', got: {0}".format(
-                    entry
-                )
-            )
-        if type(entry["epoch"]) != "int" or type(entry["slot_duration_ms"]) != "int":
-            fail(
-                "slot_duration_schedule 'epoch' and 'slot_duration_ms' must be integers, got: {0}".format(
-                    entry
-                )
-            )
-        if entry["slot_duration_ms"] <= 0 or entry["slot_duration_ms"] % 1000 != 0:
-            fail(
-                "slot_duration_schedule: slot_duration_ms must be a positive multiple of 1000, got {1} at epoch {0}".format(
-                    entry["epoch"], entry["slot_duration_ms"]
-                )
-            )
-        if entry["epoch"] <= previous_epoch:
-            fail(
-                "slot_duration_schedule: epochs must be > 0 and strictly increasing, got {0} after {1}".format(
-                    entry["epoch"], previous_epoch
-                )
-            )
-        if index == 0 and entry["epoch"] != eip8198_fork_epoch:
-            fail(
-                "slot_duration_schedule: first entry must be at eip8198_fork_epoch ({1}), got {0}".format(
-                    entry["epoch"], eip8198_fork_epoch
-                )
-            )
-        previous_epoch = entry["epoch"]
 
 
 def input_parser(plan, input_args):
@@ -297,6 +250,36 @@ def input_parser(plan, input_args):
                         result["trueblocks_params"]["scrape"][k] = v
                 else:
                     result["trueblocks_params"][sub_attr] = sub_value
+
+    enabled_port_publisher_groups = [
+        group
+        for group, group_params in result["port_publisher"].items()
+        if type(group_params) == "dict" and group_params.get("enabled")
+    ]
+    exposed_ports = []
+    if (
+        len(
+            [
+                group
+                for group in enabled_port_publisher_groups
+                if group in ("el", "cl", "other")
+            ]
+        )
+        > 0
+    ):
+        exposed_ports.append("P2P ports (TCP/UDP/QUIC discovery and torrent)")
+    if (
+        len(enabled_port_publisher_groups) > 0
+        and "nginx" in result["additional_services"]
+    ):
+        exposed_ports.append("the nginx network-config port")
+    if len(exposed_ports) > 0:
+        plan.print(
+            "WARNING: port_publisher is enabled for {0}. Published on all host interfaces (0.0.0.0) at fixed port numbers, and reachable from the network, including the internet if this host has a public IP: {1}. All other ports are published on 127.0.0.1 only.".format(
+                ", ".join(enabled_port_publisher_groups),
+                " and ".join(exposed_ports),
+            )
+        )
 
     if result.get("snooper_enabled"):
         plan.print(
@@ -589,6 +572,17 @@ def input_parser(plan, input_args):
             )
         )
 
+    if (
+        "gas_limit_schedule" not in input_args.get("network_params", {})
+        and result["network_params"]["gloas_fork_epoch"] != constants.FAR_FUTURE_EPOCH
+    ):
+        result["network_params"]["gas_limit_schedule"] = [
+            {
+                "epoch": result["network_params"]["gloas_fork_epoch"],
+                "gas_limit": 200000000,
+            }
+        ]
+
     for entry in result["network_params"]["gas_limit_schedule"]:
         if type(entry) != "dict" or sorted(entry.keys()) != ["epoch", "gas_limit"]:
             fail(
@@ -609,8 +603,6 @@ def input_parser(plan, input_args):
                     result["network_params"]["gloas_fork_epoch"],
                 )
             )
-
-    validate_slot_duration_schedule(result["network_params"])
 
     if result["network_params"]["fulu_fork_epoch"] != constants.FAR_FUTURE_EPOCH:
         has_supernodes = False
@@ -647,46 +639,8 @@ def input_parser(plan, input_args):
             )
 
     if "zkboost" in result["additional_services"]:
-        has_instance_zkvms = False
-        for instance in result["zkboost_params"]["instances"]:
-            if len(instance.get("zkvms", [])) > 0:
-                has_instance_zkvms = True
-
-        # Inject default mock zkvm if none configured globally or per instance.
-        if len(result["zkboost_params"]["zkvms"]) == 0 and not has_instance_zkvms:
-            default_ms = result["network_params"]["slot_duration_ms"] * 2 // 3
-            result["zkboost_params"]["zkvms"] = [
-                {
-                    "kind": "mock",
-                    "proof_type": "reth-zisk",
-                    "mock_proving_time": {
-                        "kind": "random",
-                        "min_ms": default_ms // 2,
-                        "max_ms": default_ms * 2,
-                    },
-                    "mock_proof_size": 128 << 10,
-                },
-            ]
         if "RUST_LOG" not in result["zkboost_params"]["env"]:
             result["zkboost_params"]["env"]["RUST_LOG"] = "info,zkboost=debug"
-
-        has_real_el = False
-        for participant in result["participants"]:
-            if participant["el_type"] != constants.EL_TYPE.none:
-                has_real_el = True
-        if not has_real_el:
-            fail(
-                "zkboost requires at least one participant with a real EL client (geth, reth, nethermind, etc.) to connect to, but all participants have el_type=None."
-            )
-
-        for idx, instance in enumerate(result["zkboost_params"]["instances"]):
-            el_idx = instance.get("el_participant_index", 0)
-            if el_idx >= len(result["participants"]):
-                fail(
-                    "zkboost_params.instances[{0}]: el_participant_index {1} is out of range, only {2} participants exist".format(
-                        idx, el_idx, len(result["participants"])
-                    )
-                )
 
         # Validate zkvm configurations
         valid_proof_types = [
@@ -696,8 +650,16 @@ def input_parser(plan, input_args):
             "reth-openvm",
             "reth-sp1",
             "reth-zisk",
+            "zesu-zisk",
+            "nimbus-sp1",
+            "nimbus-zisk",
+            "nethermind-sp1",
+            "nethermind-zisk",
+            "zilkworm-sp1",
+            "zesu-openvm",
+            "zesu-sp1",
+            "reth-pico",
         ]
-        configured_proof_types = []
         effective_zkvms = []
         effective_ere_zkvms_by_proof_type = {}
         for instance_idx, instance in enumerate(result["zkboost_params"]["instances"]):
@@ -718,6 +680,7 @@ def input_parser(plan, input_args):
                 effective_zkvms.append((instance_idx, zkvm_idx, zkvm))
                 if (
                     zkvm.get("kind") == "ere"
+                    and "endpoint" not in zkvm
                     and proof_type not in effective_ere_zkvms_by_proof_type
                 ):
                     effective_ere_zkvms_by_proof_type[proof_type] = zkvm
@@ -729,9 +692,9 @@ def input_parser(plan, input_args):
                 inst_idx, zkvm_idx
             )
 
-            if kind not in ["mock", "ere", "external", "verifier"]:
+            if kind not in ["ere", "cluster", "mock"]:
                 fail(
-                    "{0}: unsupported kind '{1}', please use 'mock', 'ere', 'external', or 'verifier'".format(
+                    "{0}: unsupported kind '{1}', please use 'ere', 'cluster', or 'mock'".format(
                         zkvm_path, kind
                     )
                 )
@@ -742,9 +705,6 @@ def input_parser(plan, input_args):
                         zkvm_path, proof_type, ", ".join(valid_proof_types)
                     )
                 )
-
-            if proof_type not in configured_proof_types:
-                configured_proof_types.append(proof_type)
 
             # Default proof_timeout_secs to 3/4 of slot duration (minimum 1 second)
             default_proof_timeout = max(
@@ -760,63 +720,24 @@ def input_parser(plan, input_args):
                     )
                 )
 
-            if kind == "external":
+            # Default mock proving time to 1/2 of slot duration, below the default proof timeout
+            if kind == "mock" and "mock_proving_time" not in zkvm:
+                zkvm["mock_proving_time"] = {
+                    "kind": "constant",
+                    "ms": result["network_params"]["slot_duration_ms"] // 2,
+                }
+
+            if kind == "cluster":
                 if zkvm.get("endpoint", "") == "":
-                    fail("{0}: external zkvm requires 'endpoint'".format(zkvm_path))
-
-            if kind == "mock":
-                # Normalize mock_proving_time - handle omitted, null, and partial cases
-                mock_proving_time = zkvm.get("mock_proving_time")
-                if mock_proving_time == None:
-                    mock_proving_time = {}
-                pt_kind = mock_proving_time.get("kind", "constant")
-                if pt_kind not in ["constant", "random", "linear"]:
+                    fail("{0}: cluster zkvm requires 'endpoint'".format(zkvm_path))
+                if proof_type.split("-")[-1] not in ["zisk", "openvm"]:
                     fail(
-                        "{0}: unsupported mock_proving_time kind '{1}', please use 'constant', 'random' or 'linear'".format(
-                            zkvm_path, pt_kind
+                        "{0}: cluster zkvm supports only zisk and openvm proof types".format(
+                            zkvm_path
                         )
                     )
-                # Fill in kind-appropriate defaults so partial or omitted
-                # mock_proving_time doesn't silently become 0ms.
-                # Duration defaults scale with slot duration (2/3 of slot).
-                default_ms = result["network_params"]["slot_duration_ms"] * 2 // 3
-                mock_proving_time["kind"] = pt_kind
-                if pt_kind == "constant":
-                    mock_proving_time["ms"] = mock_proving_time.get("ms", default_ms)
-                elif pt_kind == "random":
-                    mock_proving_time["min_ms"] = mock_proving_time.get(
-                        "min_ms", default_ms // 2
-                    )
-                    mock_proving_time["max_ms"] = mock_proving_time.get(
-                        "max_ms", default_ms * 2
-                    )
-                    if mock_proving_time["min_ms"] > mock_proving_time["max_ms"]:
-                        fail(
-                            "{0}: mock_proving_time random min_ms ({1}) must be <= max_ms ({2})".format(
-                                zkvm_path,
-                                mock_proving_time["min_ms"],
-                                mock_proving_time["max_ms"],
-                            )
-                        )
-                elif pt_kind == "linear":
-                    # ms_per_mgas is a rate (ms per mega-gas), not a duration
-                    mock_proving_time["ms_per_mgas"] = mock_proving_time.get(
-                        "ms_per_mgas", 150
-                    )
-                zkvm["mock_proving_time"] = mock_proving_time
-
-                # Set mock_proof_size and mock_failure defaults
-                zkvm["mock_proof_size"] = zkvm.get("mock_proof_size", 128 << 10)
-                if zkvm["mock_proof_size"] < 32:
-                    fail(
-                        "{0}: mock_proof_size must be >= 32, got {1}".format(
-                            zkvm_path, zkvm["mock_proof_size"]
-                        )
-                    )
-                zkvm["mock_failure"] = zkvm.get("mock_failure", False)
 
         _validate_ere_gpu_config(effective_ere_zkvms_by_proof_type.values())
-        _validate_requested_proof_types(result["participants"], configured_proof_types)
 
     if (
         "bootnodoor" not in result["additional_services"]
@@ -936,9 +857,11 @@ def input_parser(plan, input_args):
                 blobber_image=participant["blobber_image"],
                 keymanager_enabled=participant["keymanager_enabled"],
                 vc_beacon_node_indices=participant["vc_beacon_node_indices"],
-                checkpoint_sync_enabled=participant["checkpoint_sync_enabled"]
-                if participant["checkpoint_sync_enabled"] != None
-                else result["checkpoint_sync_enabled"],
+                checkpoint_sync_enabled=(
+                    participant["checkpoint_sync_enabled"]
+                    if participant["checkpoint_sync_enabled"] != None
+                    else result["checkpoint_sync_enabled"]
+                ),
                 skip_start=participant["skip_start"],
             )
             for participant in result["participants"]
@@ -980,7 +903,7 @@ def input_parser(plan, input_args):
             fulu_fork_epoch=result["network_params"]["fulu_fork_epoch"],
             gloas_fork_epoch=result["network_params"]["gloas_fork_epoch"],
             heze_fork_epoch=result["network_params"]["heze_fork_epoch"],
-            eip8198_fork_epoch=result["network_params"]["eip8198_fork_epoch"],
+            eip8483_fork_epoch=result["network_params"]["eip8483_fork_epoch"],
             frames_enabled=result["network_params"]["frames_enabled"],
             network=result["network_params"]["network"],
             min_validator_withdrawability_delay=result["network_params"][
@@ -991,6 +914,9 @@ def input_parser(plan, input_args):
             ],
             deploy_eip8282_contracts=result["network_params"][
                 "deploy_eip8282_contracts"
+            ],
+            deploy_eip8483_contracts=result["network_params"][
+                "deploy_eip8483_contracts"
             ],
             shard_committee_period=result["network_params"]["shard_committee_period"],
             attestation_due_bps_gloas=result["network_params"][
@@ -1008,12 +934,7 @@ def input_parser(plan, input_args):
                 "payload_attestation_due_bps"
             ],
             view_freeze_cutoff_bps=result["network_params"]["view_freeze_cutoff_bps"],
-            inclusion_list_submission_due_bps=result["network_params"][
-                "inclusion_list_submission_due_bps"
-            ],
-            proposer_inclusion_list_cutoff_bps=result["network_params"][
-                "proposer_inclusion_list_cutoff_bps"
-            ],
+            inclusion_list_due_bps=result["network_params"]["inclusion_list_due_bps"],
             network_sync_base_url=result["network_params"]["network_sync_base_url"],
             force_snapshot_sync=result["network_params"]["force_snapshot_sync"],
             shadowfork_block_height=result["network_params"]["shadowfork_block_height"],
@@ -1080,7 +1001,6 @@ def input_parser(plan, input_args):
             perfect_peerdas_enabled=result["network_params"]["perfect_peerdas_enabled"],
             gas_limit=result["network_params"]["gas_limit"],
             gas_limit_schedule=result["network_params"]["gas_limit_schedule"],
-            slot_duration_schedule=result["network_params"]["slot_duration_schedule"],
             withdrawal_type=result["network_params"]["withdrawal_type"],
             withdrawal_address=result["network_params"]["withdrawal_address"],
             validator_balance=result["network_params"]["validator_balance"],
@@ -1404,8 +1324,7 @@ def _validate_ere_gpu_config(zkvms):
                     proof_type
                 )
                 + "ere-server requires GPU for proving. "
-                + "Either add gpu.device_ids or gpu.count, or use 'kind: mock' for testing. "
-                + "For verification-only use cases, use 'kind: verifier' instead."
+                + "Either add gpu.device_ids or gpu.count, or set endpoint to connect to a running ere-server."
             )
 
         # Check: GPU device_id overlap
@@ -1433,58 +1352,6 @@ def _validate_ere_gpu_config(zkvms):
             + "Use gpu.device_ids to explicitly assign distinct GPU(s) to each service instead "
             + '(e.g. gpu: {{device_ids: ["0"]}} and gpu: {{device_ids: ["1"]}}).'
         )
-
-
-def _validate_requested_proof_types(participants, configured_proof_types):
-    """Validate that proof types requested by participants have zkvms configured.
-
-    Parses --proof-types flags from cl_extra_params and vc_extra_params to find
-    which proof types participants need, then checks each is in configured_proof_types.
-    """
-    for idx, participant in enumerate(participants):
-        cl_extra_params = participant.get("cl_extra_params", [])
-        vc_extra_params = participant.get("vc_extra_params", [])
-        all_params = list(cl_extra_params) + list(vc_extra_params)
-
-        for param in all_params:
-            if not param.startswith("--proof-types="):
-                continue
-            ids_str = param.split("=", 1)[1]
-            for id_str in ids_str.split(","):
-                id_str = id_str.strip()
-                if not id_str:
-                    continue
-                proof_type_id = int(id_str)
-                if proof_type_id not in constants.PROOF_TYPE_ID_TO_NAME:
-                    fail(
-                        "participants[{0}]: unknown proof-type ID '{1}' in --proof-types flag. ".format(
-                            idx, proof_type_id
-                        )
-                        + "Valid IDs are: {0}.".format(
-                            ", ".join(
-                                [
-                                    "{0}={1}".format(k, v)
-                                    for k, v in constants.PROOF_TYPE_ID_TO_NAME.items()
-                                ]
-                            )
-                        )
-                    )
-                proof_type = constants.PROOF_TYPE_ID_TO_NAME[proof_type_id]
-                if proof_type not in configured_proof_types:
-                    fail(
-                        "participants[{0}] requests proof_type '{1}' (ID {2}) via --proof-types flag, ".format(
-                            idx, proof_type, proof_type_id
-                        )
-                        + "but no zkvm is configured for it in zkboost_params.instances[*].zkvms. "
-                        + "Either add a zkvm entry for '{0}' or remove ID {1} from --proof-types. ".format(
-                            proof_type, proof_type_id
-                        )
-                        + "Configured proof_types: {0}.".format(
-                            ", ".join(configured_proof_types)
-                            if configured_proof_types
-                            else "(none)"
-                        )
-                    )
 
 
 def parse_network_params(plan, input_args):
@@ -1549,21 +1416,16 @@ def parse_network_params(plan, input_args):
                 max_key = "bpo_{}_max_blobs".format(bpo_num)
                 target_key = "bpo_{}_target_blobs".format(bpo_num)
 
-                # If only max is set (non-zero), calculate target as 2/3 of max (rounded)
-                if result["network_params"].get(max_key) and not result[
-                    "network_params"
-                ].get(target_key):
+                max_set = bool(input_args["network_params"].get(max_key))
+                target_set = bool(input_args["network_params"].get(target_key))
+                if max_set and not target_set:
                     result["network_params"][target_key] = int(
                         result["network_params"][max_key] * 2.0 / 3.0 + 0.5
                     )
-                # If only target is set (non-zero), calculate max as target * 3/2 (rounded)
-                elif result["network_params"].get(target_key) and not result[
-                    "network_params"
-                ].get(max_key):
+                elif target_set and not max_set:
                     result["network_params"][max_key] = int(
                         result["network_params"][target_key] * 3.0 / 2.0 + 0.5
                     )
-                # If both are set or both are 0, don't override
 
         elif attr == "participants":
             participants = []
@@ -1680,8 +1542,8 @@ def parse_network_params(plan, input_args):
             fail("`use_remote_signer` requires `use_separate_vc`")
 
         if vc_type == "":
-            # Caplin doesn't include a built-in VC, default to lighthouse
-            if cl_type == constants.CL_TYPE.caplin:
+            # Caplin and silver don't include a built-in VC, default to lighthouse
+            if cl_type in (constants.CL_TYPE.caplin, constants.CL_TYPE.silver):
                 vc_type = "lighthouse"
             else:
                 vc_type = cl_type
@@ -1750,17 +1612,22 @@ def parse_network_params(plan, input_args):
 
         blobber_enabled = participant["blobber_enabled"]
         if blobber_enabled:
-            # lighthouse, lodestar, prysm, and grandine support blobber
+            # lighthouse, lodestar, prysm, grandine, and ethlambda support blobber
             if participant["cl_type"] not in [
                 constants.CL_TYPE.lighthouse,
                 constants.CL_TYPE.lodestar,
                 constants.CL_TYPE.prysm,
                 constants.CL_TYPE.grandine,
+                constants.CL_TYPE.ethlambda,
             ]:
                 fail(
                     "blobber is not supported for {0} client".format(
                         participant["cl_type"]
                     )
+                )
+            if participant["vc_type"] == constants.VC_TYPE.ethlambda:
+                fail(
+                    "blobber is not supported for the ethlambda validator client: blobber answers block production in JSON and ethlambda's validator client only decodes SSZ blocks"
                 )
 
         validator_count = participant["validator_count"]
@@ -1990,6 +1857,7 @@ def default_network_params():
         "min_validator_withdrawability_delay": 256,
         "min_builder_withdrawability_delay": 64,
         "deploy_eip8282_contracts": True,
+        "deploy_eip8483_contracts": True,
         "shard_committee_period": 256,
         "attestation_due_bps_gloas": 2500,
         "aggregate_due_bps_gloas": 5000,
@@ -1998,8 +1866,7 @@ def default_network_params():
         "payload_due_bps": 5000,
         "payload_attestation_due_bps": 7500,
         "view_freeze_cutoff_bps": 7500,
-        "inclusion_list_submission_due_bps": 6667,
-        "proposer_inclusion_list_cutoff_bps": 9167,
+        "inclusion_list_due_bps": 7500,
         "altair_fork_epoch": 0,
         "bellatrix_fork_epoch": 0,
         "capella_fork_epoch": 0,
@@ -2008,7 +1875,7 @@ def default_network_params():
         "fulu_fork_epoch": 0,
         "gloas_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "heze_fork_epoch": constants.FAR_FUTURE_EPOCH,
-        "eip8198_fork_epoch": constants.FAR_FUTURE_EPOCH,
+        "eip8483_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "frames_enabled": False,
         "network_sync_base_url": "https://snapshots.ethpandaops.io/",
         "force_snapshot_sync": False,
@@ -2030,7 +1897,6 @@ def default_network_params():
         "perfect_peerdas_enabled": False,
         "gas_limit": 0,
         "gas_limit_schedule": [],
-        "slot_duration_schedule": [],
         "bpo_1_epoch": 0,
         "bpo_1_max_blobs": 15,
         "bpo_1_target_blobs": 10,
@@ -2051,7 +1917,7 @@ def default_network_params():
         "bpo_5_max_blobs": 72,
         "bpo_5_target_blobs": 48,
         "bpo_5_base_fee_update_fraction": 0,
-        "withdrawal_type": "0x00",
+        "withdrawal_type": "0x02",
         "withdrawal_address": "0x8943545177806ED17B9F23F0a21ee5948eCaa776",
         "validator_balance": 32,
         "min_epochs_for_data_column_sidecars_requests": 4096,
@@ -2082,6 +1948,7 @@ def default_minimal_network_params():
         "min_validator_withdrawability_delay": 256,
         "min_builder_withdrawability_delay": 2,
         "deploy_eip8282_contracts": True,
+        "deploy_eip8483_contracts": True,
         "shard_committee_period": 64,
         "attestation_due_bps_gloas": 2500,
         "aggregate_due_bps_gloas": 5000,
@@ -2090,8 +1957,7 @@ def default_minimal_network_params():
         "payload_due_bps": 5000,
         "payload_attestation_due_bps": 7500,
         "view_freeze_cutoff_bps": 7500,
-        "inclusion_list_submission_due_bps": 6667,
-        "proposer_inclusion_list_cutoff_bps": 9167,
+        "inclusion_list_due_bps": 7500,
         "altair_fork_epoch": 0,
         "bellatrix_fork_epoch": 0,
         "capella_fork_epoch": 0,
@@ -2100,7 +1966,7 @@ def default_minimal_network_params():
         "fulu_fork_epoch": 0,
         "gloas_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "heze_fork_epoch": constants.FAR_FUTURE_EPOCH,
-        "eip8198_fork_epoch": constants.FAR_FUTURE_EPOCH,
+        "eip8483_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "frames_enabled": False,
         "network_sync_base_url": "https://snapshots.ethpandaops.io/",
         "force_snapshot_sync": False,
@@ -2122,7 +1988,6 @@ def default_minimal_network_params():
         "perfect_peerdas_enabled": False,
         "gas_limit": 0,
         "gas_limit_schedule": [],
-        "slot_duration_schedule": [],
         "bpo_1_epoch": 0,
         "bpo_1_max_blobs": 15,
         "bpo_1_target_blobs": 10,
@@ -2143,7 +2008,7 @@ def default_minimal_network_params():
         "bpo_5_max_blobs": 72,
         "bpo_5_target_blobs": 48,
         "bpo_5_base_fee_update_fraction": 0,
-        "withdrawal_type": "0x00",
+        "withdrawal_type": "0x02",
         "withdrawal_address": "0x8943545177806ED17B9F23F0a21ee5948eCaa776",
         "validator_balance": 32,
         "min_epochs_for_data_column_sidecars_requests": 4096,
@@ -2589,7 +2454,7 @@ def get_default_bootnodoor_params():
 def get_default_zkboost_params():
     return {
         "image": constants.DEFAULT_ZKBOOST_IMAGE,
-        "instances": [{"name": "zkboost", "el_participant_index": 0}],
+        "instances": [{"name": "zkboost"}],
         "zkvms": [],
         "env": {},
     }
@@ -2726,6 +2591,10 @@ def apply_external_builder_flags(participant, mev_url, gas_limit):
         participant["cl_extra_params"].append("--builder-url={0}".format(mev_url))
     if participant["vc_type"] == "vero":
         participant["vc_extra_params"].append("--use-external-builder")
+    if participant["cl_type"] == "ethlambda":
+        participant["cl_extra_params"].append("--builder={0}".format(mev_url))
+    if participant["vc_type"] == "ethlambda":
+        participant["vc_extra_params"].append("--builder-proposals")
 
 
 # buildoor builds a payload from the CL's payload_attributes SSE stream, so the
@@ -2750,6 +2619,8 @@ def apply_buildoor_payload_attributes_flags(participant):
     elif participant["cl_type"] == "nimbus":
         # nimbus does not require flags to emit payload_attributes.
         pass
+    elif participant["cl_type"] == "ethlambda":
+        participant["cl_extra_params"].append("--always-prepare-payload")
 
 
 # Per-participant buildoor: each buildoor_params.instances entry spins up

@@ -124,7 +124,7 @@ def get_config(
         "--http.corsdomain=*",
         # WARNING: The admin info endpoint is enabled so that we can easily get ENR/enode, which means
         #  that users should NOT store private information in these Kurtosis nodes!
-        "--http.api=admin,engine,net,eth,web3,debug,txpool",
+        "--http.api=admin,engine,net,eth,web3,debug,txpool,testing",
         "--ws",
         "--ws.addr=0.0.0.0",
         "--ws.port={0}".format(WS_PORT_NUM),
@@ -185,6 +185,11 @@ def get_config(
     )
     if bootnode_arg != None:
         cmd.append(bootnode_arg)
+    elif (
+        network_params.network == constants.NETWORK_NAME.kurtosis
+        or constants.NETWORK_NAME.shadowfork in network_params.network
+    ):
+        cmd.append("--bootnodes=")
 
     if otel_otlp_grpc_url != None:
         cmd.append("--rpc.telemetry")

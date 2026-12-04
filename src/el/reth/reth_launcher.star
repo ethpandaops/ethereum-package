@@ -130,7 +130,7 @@ def get_config(
             "--http.port={0}".format(RPC_PORT_NUM),
             "--http.addr=0.0.0.0",
             "--http.corsdomain=*",
-            "--http.api=admin,net,eth,web3,debug,txpool,trace{0}".format(
+            "--http.api=admin,net,eth,web3,debug,txpool,trace,testing{0}".format(
                 ",flashbots"
                 if launcher.builder_type == constants.FLASHBOTS_MEV_TYPE
                 or launcher.builder_type == constants.COMMIT_BOOST_MEV_TYPE
@@ -162,14 +162,24 @@ def get_config(
         cmd.append("--builder.gaslimit={0}".format(network_params.gas_limit))
 
     # Handle bootnode configuration with bootnodoor_el_enr override
-    bootnode_arg = el_shared.get_bootnode_arg(
-        plan,
-        launcher,
-        network_params.network,
-        existing_el_clients,
-        bootnodoor_el_enr,
-        "--bootnodes=",
-    )
+    if participant.el_type == constants.EL_TYPE.reth_builder:
+        bootnode_arg = el_shared.get_bootnode_enode_arg(
+            plan,
+            launcher,
+            network_params.network,
+            existing_el_clients,
+            None,
+            "--bootnodes=",
+        )
+    else:
+        bootnode_arg = el_shared.get_bootnode_arg(
+            plan,
+            launcher,
+            network_params.network,
+            existing_el_clients,
+            bootnodoor_el_enr,
+            "--bootnodes=",
+        )
     if bootnode_arg != None:
         cmd.append(bootnode_arg)
 
