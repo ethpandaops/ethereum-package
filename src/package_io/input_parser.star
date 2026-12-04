@@ -2423,7 +2423,10 @@ def resolve_fast_forward(fast_forward, network_params, docker_cache_params):
         playbook=fast_forward["playbook"],
         tx_load=resolve_load(
             fast_forward.get("load"),
-            min(network_params["genesis_gaslimit"], network_params["gas_limit"]),
+            # gas_limit 0 means the CL target is unset; the genesis limit then holds.
+            network_params["genesis_gaslimit"]
+            if network_params["gas_limit"] == 0
+            else min(network_params["genesis_gaslimit"], network_params["gas_limit"]),
         ),
         runs=resolve_runs(
             fast_forward, state, history, target_epoch, end_epoch, slots_per_epoch
