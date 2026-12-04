@@ -478,13 +478,15 @@ participants:
     # Defaults to false for clients that can run both in one process (Teku, Nimbus)
     use_separate_vc: true
 
-    # fast_forward.partition only: which generated branch this participant follows, "a" (the finalizing
-    # majority) or "b" (the stranded minority). A "b" participant must use Lighthouse, cannot be the first
-    # participant, and starts isolated: no CL discovery or boot nodes, a peerless EL, an engine snooper,
-    # --disable-optimistic-finalized-sync and --execution-timeout-multiplier=10 (a flag you set in
-    # cl_extra_params or el_extra_params wins), and its validator client waits for the heal.
-    # Defaults to a
-    ff_branch: a
+    # fast_forward.runs only: the run this participant's nodes follow; empty for the first (finalizing) run. Its
+    # services carry the label ethereum-package.ff-run. A participant on the second run cannot be the first
+    # participant; its EL has no devp2p peers (discovery off, no boot nodes) until the deep-reorg playbook adds the first
+    # run's ELs as peers after its local reorg, its beacon node is cut off from the first run's by a
+    # disruptoor cl_p2p partition until the deep-reorg playbook clears it, Lighthouse gets
+    # --disable-optimistic-finalized-sync and --execution-timeout-multiplier=10 (a flag you set in cl_extra_params
+    # or el_extra_params wins), and its validator client starts once its own beacon node follows the first run.
+    # Defaults to ""
+    ff_run: ""
 
   # VC (Validator Client) Specific flags
     # The type of validator client that should be used
@@ -1775,20 +1777,38 @@ fast_forward:
   # full: nodes import every generated block
   # Defaults to checkpoint
   history: checkpoint
-  # The timeskip image
+  # The timeskip image: one `timeskip serve` worker per generated run, plus its feed-engine, replay-beacon and
+  # interchange tools (ethpandaops/timeskip#9 or later)
   image: ghcr.io/ethpandaops/timeskip:latest
   # The execution client that builds the payloads during generation
   el_image: ghcr.io/paradigmxyz/reth:latest
-  # Deep-reorg testing (EIP-8252): from split_epoch on, the validators of ff_branch "a" participants build and
-  # finalize one branch and those of ff_branch "b" participants another, b_epochs long, that never finalizes.
-  # B's nodes import B in isolation; scripts/fast_forward_partition_heal.py then heals them onto A and checks
-  # that every B EL reorgs locally. Needs history: full, until.state: finalized with until.epoch of at least
-  # split_epoch + b_epochs - 2, and a timeskip image with --split-slot (ethpandaops/timeskip#7).
+  # Deep-reorg testing (EIP-8252): two generated runs from a shared prefix. From split_epoch on, the validators of
+  # the first run's participants build and finalize it, and those of the second run's participants (ff_run) build
+  # another, epochs long, that never finalizes. Each run has its own timeskip worker. The second run's nodes import
+  # it isolated by a disruptoor cl_p2p partition; the fast-forward-deep-reorg playbook (assertoor must be in
+  # additional_services, since only it heals the partition) then checks them, clears the partition, and checks that every second-run EL
+  # reorgs onto the first run. Needs history: full, until.state: finalized with until.epoch of at least
+  # split_epoch + epochs - 2, and kurtosis run --privileged unless disruptoor_url is set.
   # See .github/tests/fast-forward-partition.yaml. Defaults to null (no split)
-  #   partition:
-  #     split_epoch: 6       # at least 4, defaults to 6
-  #     b_epochs: 20         # defaults to 20
-  partition: null
+  #   runs:
+  #     - name: a
+  #     - name: b
+  #       split_epoch: 6     # at least 4, defaults to 6
+  #       epochs: 20         # defaults to 20
+  runs: null
+  # A disruptoor API to use instead of launching one, e.g. next to the enclave on rootless Docker, where Kurtosis
+  # can't give a service the user's Docker socket. Defaults to null
+  disruptoor_url: null
+  # The deep-reorg playbook added to assertoor's tests for runs. The default needs assertoor's
+  # fast-forward-deep-reorg playbook on master (ethpandaops/assertoor#254)
+  playbook: https://raw.githubusercontent.com/ethpandaops/assertoor/master/playbooks/dev/fast-forward-deep-reorg.yaml
+  # Storage-writing transactions in every generated block from the split on (or slot 1), sent by timeskip from the
+  # genesis-funded accounts. Defaults to null (empty blocks)
+  #   load:
+  #     gas_per_block: 30000000
+  #     tx_gas: 10000000   # defaults to 10000000
+  #     senders: 8         # defaults to 8
+  load: null
 
 # Configuration place for spamoor as transaction spammer
 spamoor_params:

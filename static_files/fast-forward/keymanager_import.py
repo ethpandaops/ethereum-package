@@ -10,8 +10,19 @@ import argparse
 import json
 import os
 import time
+import urllib.error
+import urllib.request
 
-import insert
+
+def http(method, url, body=None, headers=None, timeout=30):
+    req = urllib.request.Request(url, data=body, method=method, headers=headers or {})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+    except Exception as e:
+        return -1, repr(e).encode()
 
 
 def main():
@@ -49,7 +60,7 @@ def main():
         headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}
         deadline = time.time() + 60
         while True:
-            st, raw = insert.http("POST", f"{url}/eth/v1/keystores", body=body, headers=headers, timeout=60)
+            st, raw = http("POST", f"{url}/eth/v1/keystores", body=body, headers=headers, timeout=60)
             if st == 200 or time.time() > deadline:
                 break
             time.sleep(1)

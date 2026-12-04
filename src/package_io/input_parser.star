@@ -864,7 +864,8 @@ def input_parser(plan, input_args):
                     else result["checkpoint_sync_enabled"]
                 ),
                 skip_start=participant["skip_start"],
-                ff_branch=participant["ff_branch"],
+                ff_role=participant["ff_role"],
+                ff_run=participant["ff_run"],
             )
             for participant in result["participants"]
         ],
@@ -1455,8 +1456,25 @@ def parse_network_params(plan, input_args):
     for key, value in input_args.get("fast_forward", {}).items():
         fast_forward_params[key] = value
     result["fast_forward"] = resolve_fast_forward(
-        fast_forward_params, result["network_params"]
+        fast_forward_params,
+        result["network_params"],
+        struct(
+            **(
+                get_default_docker_cache_params()
+                | input_args.get("docker_cache_params", {})
+            )
+        ),
     )
+
+    # Only the deep-reorg playbook removes the runs partition, so without assertoor the runs stay apart for good and
+    # the second run's validator clients never start.
+    if (
+        result["fast_forward"].runs != None
+        and "assertoor" not in result["additional_services"]
+    ):
+        fail(
+            "fast_forward.runs needs assertoor in additional_services: its deep-reorg playbook heals the partition"
+        )
 
     total_participant_count = 0
     actual_num_validators = 0
@@ -1468,7 +1486,7 @@ def parse_network_params(plan, input_args):
             el_type = constants.EL_TYPE.none
         if result["fast_forward"].enabled:
             apply_fast_forward_participant_defaults(participant)
-        apply_ff_branch_defaults(participant, index, result["fast_forward"])
+        apply_ff_run_defaults(participant, index, result["fast_forward"])
         cl_type = participant["cl_type"]
         vc_type = participant["vc_type"]
         remote_signer_type = participant["remote_signer_type"]
@@ -2108,8 +2126,8 @@ def default_participant():
         "vc_beacon_node_indices": None,
         "checkpoint_sync_enabled": None,
         "skip_start": False,
-        # fast_forward.partition: "a" (the finalizing majority) or "b" (the stranded minority).
-        "ff_branch": "a",
+        # fast_forward.runs: the name of the generated run this participant's nodes follow; empty for the first run.
+        "ff_run": "",
     }
 
 
@@ -2136,7 +2154,17 @@ def get_default_fast_forward_params():
         "history": "checkpoint",
         "image": "ghcr.io/ethpandaops/timeskip:latest",
         "el_image": "ghcr.io/paradigmxyz/reth:latest",
-        "partition": None,
+        # Generated runs for a deep-reorg test (EIP-8252): the first finalizes, the second forks from it at
+        # split_epoch and runs for epochs, e.g. [{name: a}, {name: b, split_epoch: 6, epochs: 20}].
+        "runs": None,
+        # A disruptoor API next to the enclave, such as on rootless Docker; by default the package launches one.
+        "disruptoor_url": None,
+        # Storage-writing transactions in every generated block from the split on (or slot 1), sent by timeskip from
+        # the genesis-funded accounts: {gas_per_block: 30000000, tx_gas: 10000000, senders: 8}.
+        "load": None,
+        # The assertoor playbook added to assertoor's tests for fast_forward.runs; the default needs assertoor's
+        # fast-forward-deep-reorg playbook on master (ethpandaops/assertoor#254).
+        "playbook": "https://raw.githubusercontent.com/ethpandaops/assertoor/master/playbooks/dev/fast-forward-deep-reorg.yaml",
     }
 
 
@@ -2144,7 +2172,8 @@ FAST_FORWARD_MIN_CHECKPOINT_EPOCH = 2
 
 # How beacon nodes get the generated history: start from its last finalized checkpoint, or import every block.
 FAST_FORWARD_HISTORIES = ("checkpoint", "full")
-FAST_FORWARD_CHECKPOINT_SYNC_URL = "http://ff-checkpoint:5052"
+# The timeskip worker's checkpoint beacon API, at the root of its own port (Prysm drops any path prefix).
+FAST_FORWARD_CHECKPOINT_SYNC_URL = "http://ff-worker:5052"
 
 # The checkpoint path needs a finalized checkpoint after genesis, which first exists at the start of epoch 3.
 FAST_FORWARD_MIN_CHECKPOINT_END_EPOCH = 3
@@ -2210,12 +2239,28 @@ def fast_forward_disabled(fast_forward):
         checkpoint_sync_url=None,
         image=fast_forward["image"],
         el_image=fast_forward["el_image"],
-        partition=None,
+        busybox_image=fast_forward["busybox_image"],
+        curl_image=fast_forward["curl_image"],
+        disruptoor_url=None,
+        playbook=None,
+        tx_load=None,
+        runs=None,
     )
 
 
 # Resolve `until` into the target state and the generated-history end; later scheduled forks activate live.
-def resolve_fast_forward(fast_forward, network_params):
+# Helper images fast_forward runs besides timeskip and its builder EL.
+FAST_FORWARD_BUSYBOX_IMAGE = "busybox:1.37.0-musl"
+FAST_FORWARD_CURL_IMAGE = "badouralix/curl-jq"
+
+
+def resolve_fast_forward(fast_forward, network_params, docker_cache_params):
+    fast_forward["busybox_image"] = FAST_FORWARD_BUSYBOX_IMAGE
+    fast_forward["curl_image"] = FAST_FORWARD_CURL_IMAGE
+    for key in ("image", "el_image", "busybox_image", "curl_image"):
+        fast_forward[key] = shared_utils.docker_cache_image_calc(
+            docker_cache_params, fast_forward[key]
+        )
     if not fast_forward["enabled"]:
         return fast_forward_disabled(fast_forward)
     if network_params["network"] != constants.NETWORK_NAME.kurtosis:
@@ -2309,8 +2354,10 @@ def resolve_fast_forward(fast_forward, network_params):
     slots_per_epoch = 8 if network_params["preset"] == "minimal" else 32
     until_name = until_fork if until_fork != None else "epoch {0}".format(until_epoch)
     if state == FAST_FORWARD_ACTIVATING:
-        if fast_forward.get("partition") != None:
-            fail("fast_forward.partition needs until.state: finalized")
+        if fast_forward.get("runs") != None:
+            fail("fast_forward.runs needs until.state: finalized")
+        if fast_forward.get("load") != None:
+            fail("fast_forward.load needs until.state: finalized or justified")
         return resolve_activating(
             fast_forward,
             network_params,
@@ -2378,46 +2425,127 @@ def resolve_fast_forward(fast_forward, network_params):
         else None,
         image=fast_forward["image"],
         el_image=fast_forward["el_image"],
-        partition=resolve_partition(
+        busybox_image=fast_forward["busybox_image"],
+        curl_image=fast_forward["curl_image"],
+        disruptoor_url=fast_forward.get("disruptoor_url"),
+        playbook=fast_forward["playbook"],
+        tx_load=resolve_load(
+            fast_forward.get("load"),
+            # gas_limit 0 means the CL target is unset; the genesis limit then holds.
+            network_params["genesis_gaslimit"]
+            if network_params["gas_limit"] == 0
+            else min(network_params["genesis_gaslimit"], network_params["gas_limit"]),
+        ),
+        runs=resolve_runs(
             fast_forward, state, history, target_epoch, end_epoch, slots_per_epoch
         ),
     )
 
 
-# A split from a shared prefix: from split_epoch on, the "a" participants' validators (the finalizing majority) build
-# and attest only on one branch and the "b" participants' only on another, b_epochs long. B's nodes import B in
-# isolation, with their validator clients held back until a heal (see fast_forward.star).
-def resolve_partition(
-    fast_forward, state, history, target_epoch, end_epoch, slots_per_epoch
-):
-    partition = fast_forward.get("partition")
-    if partition == None:
+# The largest transaction gas limit an EL accepts (EIP-7825).
+FAST_FORWARD_MAX_TX_GAS = 16777216
+
+
+def resolve_load(params, gas_limit):
+    if params == None:
         return None
-    for key in partition:
-        if key not in ("split_epoch", "b_epochs"):
+    if type(params) != "dict":
+        fail("fast_forward.load must be a map, e.g. {gas_per_block: 30000000}")
+    for key in params:
+        if key not in ("gas_per_block", "tx_gas", "senders"):
             fail(
-                "fast_forward.partition: unknown key '{0}', expected split_epoch or b_epochs".format(
+                "fast_forward.load: unknown key '{0}', expected gas_per_block, tx_gas or senders".format(
                     key
                 )
             )
-    split_epoch = partition.get("split_epoch", 6)
-    b_epochs = partition.get("b_epochs", 20)
-    if history != "full" or state != "finalized":
-        fail("fast_forward.partition needs history: full and until.state: finalized")
-    if type(split_epoch) != "int" or split_epoch < 4:
-        fail("fast_forward.partition.split_epoch must be an integer of at least 4")
-    if type(b_epochs) != "int" or b_epochs < 1:
-        fail("fast_forward.partition.b_epochs must be a positive integer")
-    if split_epoch + b_epochs > end_epoch or target_epoch < split_epoch + 2:
+    gas_per_block = params.get("gas_per_block", 0)
+    if type(gas_per_block) != "int" or gas_per_block <= 0:
+        fail("fast_forward.load.gas_per_block must be a positive integer")
+    # Above the EIP-1559 target the base fee rises every block for the whole run.
+    if gas_per_block > gas_limit // 2:
         fail(
-            "fast_forward.partition: B runs to epoch {0}, so until.epoch must be at least {1}: B ends inside the generated history and A finalizes past the split".format(
-                split_epoch + b_epochs,
-                max(split_epoch + 2, split_epoch + b_epochs - 2),
+            "fast_forward.load.gas_per_block {0} is above half the gas limit ({1}); the base fee would rise every block".format(
+                gas_per_block, gas_limit // 2
+            )
+        )
+    tx_gas = params.get("tx_gas", 10000000)
+    if type(tx_gas) != "int" or tx_gas <= 0 or tx_gas > FAST_FORWARD_MAX_TX_GAS:
+        fail(
+            "fast_forward.load.tx_gas must be a positive integer of at most {0}".format(
+                FAST_FORWARD_MAX_TX_GAS
+            )
+        )
+    senders = params.get("senders", 8)
+    if type(senders) != "int" or senders <= 0:
+        fail("fast_forward.load.senders must be a positive integer")
+    return struct(
+        gas_per_block=gas_per_block,
+        tx_gas=tx_gas,
+        senders=senders,
+    )
+
+
+# Two generated runs from a shared prefix: from split_epoch on, the validators of the first run's participants (the
+# finalizing majority) build and attest only on it, and those of the second run's participants only on the second,
+# which runs for epochs epochs. The second run's nodes import it isolated by a disruptoor cl_p2p partition, with their
+# validator clients held back until their beacon node has followed the first run (see fast_forward.star).
+def resolve_runs(
+    fast_forward, state, history, target_epoch, end_epoch, slots_per_epoch
+):
+    runs = fast_forward.get("runs")
+    if runs == None:
+        return None
+    if type(runs) != "list" or len(runs) != 2:
+        fail(
+            "fast_forward.runs must list two runs, e.g. [{name: a}, {name: b, split_epoch: 6, epochs: 20}]"
+        )
+    names = []
+    for index, run in enumerate(runs):
+        if type(run) != "dict":
+            fail("fast_forward.runs[{0}] must be a map".format(index))
+        allowed = ("name",) if index == 0 else ("name", "split_epoch", "epochs")
+        for key in run:
+            if key not in allowed:
+                fail(
+                    "fast_forward.runs[{0}]: unknown key '{1}', expected one of {2}".format(
+                        index, key, allowed
+                    )
+                )
+        name = run.get("name", "")
+        if type(name) != "string" or name == "" or name in names:
+            fail("fast_forward.runs[{0}] needs a unique name".format(index))
+        for char in name.elems():
+            if not (char.isalnum() or char == "-"):
+                fail(
+                    "fast_forward.runs[{0}].name may only hold letters, digits and '-'".format(
+                        index
+                    )
+                )
+        names.append(name)
+    fork = runs[1]
+    split_epoch = fork.get("split_epoch", 6)
+    epochs = fork.get("epochs", 20)
+    if history != "full" or state != "finalized":
+        fail("fast_forward.runs needs history: full and until.state: finalized")
+    if type(split_epoch) != "int" or split_epoch < 4:
+        fail("fast_forward.runs[1].split_epoch must be an integer of at least 4")
+    if type(epochs) != "int" or epochs < 1:
+        fail("fast_forward.runs[1].epochs must be a positive integer")
+    if split_epoch + epochs > end_epoch or target_epoch < split_epoch + 2:
+        fail(
+            "fast_forward.runs: {0} runs to epoch {1}, so until.epoch must be at least {2}: it ends inside the generated history and {3} finalizes past the split".format(
+                names[1],
+                split_epoch + epochs,
+                max(split_epoch + 2, split_epoch + epochs - 2),
+                names[0],
             )
         )
     return struct(
+        main=names[0],
+        fork=names[1],
+        split_epoch=split_epoch,
         split_slot=split_epoch * slots_per_epoch,
-        b_last_slot=(split_epoch + b_epochs) * slots_per_epoch - 1,
+        fork_last_slot=(split_epoch + epochs) * slots_per_epoch - 1,
     )
 
 
@@ -2493,53 +2621,85 @@ def resolve_activating(
         else None,
         image=fast_forward["image"],
         el_image=fast_forward["el_image"],
-        partition=None,
+        busybox_image=fast_forward["busybox_image"],
+        curl_image=fast_forward["curl_image"],
+        disruptoor_url=None,
+        playbook=None,
+        tx_load=None,
+        runs=None,
     )
 
 
-# Flags that keep a B execution client peerless for the whole run, so it can only follow its beacon node. The P2P
-# listener stays up (Kurtosis waits for the port); with no boot nodes and no discovery, nothing dials it.
+# Flags that keep a B execution client peerless: with these and the launchers' own discv4 flags its discovery is off,
+# and it has no boot nodes, so nothing dials it and it dials no one. Peer limits stay at their defaults, so the
+# deep-reorg playbook can give it devp2p peers with admin_addPeer once its local reorg is done; until then it can only
+# follow its beacon node.
 FF_B_EL_ISOLATION = {
-    constants.EL_TYPE.geth: ["--maxpeers=0", "--discovery.v5=false"],
-    constants.EL_TYPE.ethrex: ["--p2p.target-peers=0", "--p2p.discv5=false"],
-    constants.EL_TYPE.reth: ["--max-outbound-peers=0", "--max-inbound-peers=0"],
-    constants.EL_TYPE.besu: ["--max-peers=0", "--discovery-enabled=false"],
-    constants.EL_TYPE.erigon: ["--maxpeers=0", "--discovery.v5=false"],
-    constants.EL_TYPE.nethermind: [
-        "--Network.MaxActivePeers=0",
-        "--Init.DiscoveryEnabled=false",
+    constants.EL_TYPE.geth: ["--discovery.v5=false"],
+    constants.EL_TYPE.ethrex: ["--p2p.discv5=false"],
+    constants.EL_TYPE.reth: ["--disable-discv5-discovery"],
+    constants.EL_TYPE.besu: ["--discovery-enabled=false"],
+    constants.EL_TYPE.erigon: ["--discovery.v5=false"],
+    constants.EL_TYPE.nethermind: ["--Init.DiscoveryEnabled=false"],
+}
+
+# Per-client defaults for the second run's beacon nodes, separate from their isolation (a disruptoor partition):
+# finalized range sync must send every payload to the EL, and reconstructing a deep reorg can take longer than the
+# default Engine API timeout.
+FF_B_CL_FLAGS = {
+    constants.CL_TYPE.lighthouse: [
+        "--disable-optimistic-finalized-sync",
+        "--execution-timeout-multiplier=10",
     ],
 }
 
-# B beacon nodes run without discovery or boot nodes until the heal adds a peer; finalized range sync must send
-# every payload to the EL, and reconstructing a deep reorg can take longer than the default Engine API timeout.
-FF_B_LIGHTHOUSE_FLAGS = [
-    "--disable-discovery",
-    "--disable-optimistic-finalized-sync",
-    "--execution-timeout-multiplier=10",
-]
+
+FF_RUN_LABEL = "ethereum-package.ff-run"
 
 
-def apply_ff_branch_defaults(participant, index, fast_forward):
-    branch = participant["ff_branch"]
-    if branch not in ("a", "b"):
-        fail("ff_branch must be a or b, got '{0}'".format(branch))
-    if branch == "a":
+# Labels every participant's services with its run, and keeps the second run's ELs peerless.
+def apply_ff_run_defaults(participant, index, fast_forward):
+    runs = fast_forward.runs if fast_forward.enabled else None
+    run = participant["ff_run"]
+    if runs == None:
+        if run != "":
+            fail("ff_run needs fast_forward.runs")
+        participant["ff_role"] = "main"
         return
-    if fast_forward.partition == None:
-        fail("ff_branch: b needs fast_forward.partition")
+    if run == "":
+        run = runs.main
+    if run not in (runs.main, runs.fork):
+        fail(
+            "ff_run must name a fast_forward run ({0} or {1}), got '{2}'".format(
+                runs.main, runs.fork, run
+            )
+        )
+    participant["ff_run"] = run
+    participant["ff_role"] = "main" if run == runs.main else "fork"
+    for key in ("el_extra_labels", "cl_extra_labels", "vc_extra_labels"):
+        participant[key] = participant[key] | {FF_RUN_LABEL: run}
+    if run == runs.main:
+        return
     if index == 0:
-        fail("the first participant is everyone's boot node, so it must be on branch a")
-    if participant["cl_type"] != constants.CL_TYPE.lighthouse:
-        fail("ff_branch: b supports only Lighthouse beacon nodes for now")
+        fail(
+            "the first participant is everyone's boot node, so it must be on the first run"
+        )
+    if participant["use_separate_vc"] == False and participant["validator_count"] != 0:
+        fail(
+            "ff_run {0}: {1} would load its validators in process before the heal; a second-run participant needs a separate validator client (use_separate_vc: true), which waits for its beacon node to follow the first run".format(
+                run, participant["cl_type"]
+            )
+        )
     if participant["el_type"] not in FF_B_EL_ISOLATION:
         fail(
-            "ff_branch: b has no peerless flags for {0}".format(participant["el_type"])
+            "ff_run {0} has no peerless flags for {1}".format(
+                run, participant["el_type"]
+            )
         )
     participant["snooper_enabled"] = True
     for key, flags in (
         ("el_extra_params", FF_B_EL_ISOLATION[participant["el_type"]]),
-        ("cl_extra_params", FF_B_LIGHTHOUSE_FLAGS),
+        ("cl_extra_params", FF_B_CL_FLAGS.get(participant["cl_type"], [])),
     ):
         # A flag the participant already sets, with any value, wins over the default.
         names = [param.split("=", 1)[0] for param in participant[key]]

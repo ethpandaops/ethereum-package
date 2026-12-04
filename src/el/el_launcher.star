@@ -221,8 +221,8 @@ def launch(
                 el_launcher,
                 participant,
                 el_service_name,
-                # A fast_forward.partition "b" EL stays peerless: no boot nodes.
-                [] if participant.ff_branch == "b" else all_el_contexts,
+                # A fast_forward.runs second-run EL stays peerless: no boot nodes.
+                [] if participant.ff_role == "fork" else all_el_contexts,
                 cl_type,
                 global_log_level,
                 persistent,
