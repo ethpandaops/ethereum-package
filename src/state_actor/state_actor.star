@@ -251,11 +251,12 @@ def generate_el_databases(plan, state_actor_data, nodes):
             image=state_actor_data.params.images[node.el_type],
             entrypoint=["sh", "-c"],
             # A datadir keeps its database only while it was generated from the
-            # same input: a rerun has a new genesis timestamp, and a failed
-            # attempt leaves no key. Otherwise the datadir is wiped and written
-            # again. state-actor's log goes to the service logs on failure.
+            # same input and holds the expected state root: a rerun has a new
+            # genesis timestamp, and a failed attempt or a different root leaves
+            # no key. Otherwise the datadir is wiped and written again.
+            # state-actor's log goes to the service logs on failure.
             cmd=[
-                'key="$STATE_ACTOR_KEY $(cat {3}/args {3}/spec.json | md5sum)"; if [ "$(cat {0}/{4} 2>/dev/null)" != "$key" ]; then find {0} -mindepth 1 -delete; ({2}) > {0}/{1}.tmp && [ -s {0}/{1}.tmp ] && mv {0}/{1}.tmp {0}/{1} && printf %s "$key" > {0}/{4} || printf failed > {0}/{1}; fi; exec tail -f /dev/null'.format(
+                'key="$STATE_ACTOR_KEY $STATE_ACTOR_ROOT $(cat {3}/args {3}/spec.json | md5sum)"; if [ "$(cat {0}/{4} 2>/dev/null)" != "$key" ]; then find {0} -mindepth 1 -delete; ({2}) > {0}/{1}.tmp && [ -s {0}/{1}.tmp ] && mv {0}/{1}.tmp {0}/{1} || printf failed > {0}/{1}; if [ "$(cat {0}/{1})" = "$STATE_ACTOR_ROOT" ]; then printf %s "$key" > {0}/{4}; fi; fi; exec tail -f /dev/null'.format(
                     DATA_DIRPATH,
                     ROOT_FILENAME,
                     _generate_cmd(
@@ -279,6 +280,9 @@ def generate_el_databases(plan, state_actor_data, nodes):
                         state_actor_data.params.extra_args,
                     ]
                 ),
+                # The root every datadir is checked against, which the geth
+                # image computes
+                "STATE_ACTOR_ROOT": state_actor_data.state_root,
             },
             files={
                 DATA_DIRPATH: node.datadir,
