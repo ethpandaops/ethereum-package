@@ -671,13 +671,6 @@ def launch_participant_network(
     )
 
     if ff_handover != None:
-        fast_forward.load_in_process_keys(
-            plan,
-            args_with_right_defaults.fast_forward,
-            all_cl_contexts,
-            args_with_right_defaults.participants,
-            validator_data,
-        )
         fast_forward.confirm_delivered(plan)
 
     # Create VC contexts ordered by participant index

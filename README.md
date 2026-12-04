@@ -1761,7 +1761,7 @@ checkpoint_sync_url: ""
 # (https://github.com/ethpandaops/timeskip) generates every slot since then against a private reth,
 # the chain goes into every client, and the validator clients take over at a slot boundary with
 # slashing protection for the generated history. Every participant runs a separate validator client,
-# except Grandine, whose keys are loaded through its keymanager at handover.
+# so Grandine, which has none yet, is not supported.
 fast_forward:
   # Defaults to false
   enabled: false

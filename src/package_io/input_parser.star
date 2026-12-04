@@ -2684,12 +2684,6 @@ def apply_ff_run_defaults(participant, index, fast_forward):
         fail(
             "the first participant is everyone's boot node, so it must be on the first run"
         )
-    if participant["use_separate_vc"] == False and participant["validator_count"] != 0:
-        fail(
-            "ff_run {0}: {1} would load its validators in process before the heal; a second-run participant needs a separate validator client (use_separate_vc: true), which waits for its beacon node to follow the first run".format(
-                run, participant["cl_type"]
-            )
-        )
     if participant["el_type"] not in FF_B_EL_ISOLATION:
         fail(
             "ff_run {0} has no peerless flags for {1}".format(
@@ -2708,23 +2702,15 @@ def apply_ff_run_defaults(participant, index, fast_forward):
                 participant[key] = participant[key] + [flag]
 
 
-# Fast-forward keeps keys out of beacon nodes until handover (separate VCs; Grandine loads them via keymanager), plus API-import flags.
+# Fast-forward keeps keys out of beacon nodes until handover (separate VCs), plus API-import flags.
 def apply_fast_forward_participant_defaults(participant):
     cl_type = participant["cl_type"]
-    if (
-        cl_type == constants.CL_TYPE.grandine
-        and participant["vc_type"] == ""
-        and participant["use_separate_vc"] != True
-    ):
-        participant["use_separate_vc"] = False
-        participant["keymanager_enabled"] = True
-        # Keys arrive just before handover, too late for subnet subscriptions to reach peers by the first live slot.
-        if "--subscribe-all-subnets" not in participant["cl_extra_params"]:
-            participant["cl_extra_params"] = participant["cl_extra_params"] + [
-                "--subscribe-all-subnets"
-            ]
-    else:
-        participant["use_separate_vc"] = True
+    # Grandine has no separate validator client yet, so its keys would be in the beacon node from the start.
+    if cl_type == constants.CL_TYPE.grandine:
+        fail(
+            "fast_forward does not support Grandine yet: it needs a separate validator client, which Grandine does not have"
+        )
+    participant["use_separate_vc"] = True
     extra = {
         "el_extra_params": {constants.EL_TYPE.geth: ["--syncmode=full"]},
         "cl_extra_params": {

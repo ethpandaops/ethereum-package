@@ -1,5 +1,4 @@
 constants = import_module("../package_io/constants.star")
-static_files = import_module("../static_files/static_files.star")
 vc_shared = import_module("../vc/vc_shared.star")
 disruptoor = import_module("../disruptoor/disruptoor_launcher.star")
 
@@ -28,7 +27,6 @@ HANDOVER_DIR = "/ff/handover"
 REPORT_DIR = "/ff/report"
 WATERMARK_DIR = "/ff/watermark"
 HANDOVER_FILE = WATERMARK_DIR + "/handover.json"
-SCRIPTS_DIR = "/ff-scripts"
 DISRUPTOOR_SERVICE_NAME = disruptoor.SERVICE_NAME
 DISRUPTOOR_PORT = disruptoor.HTTP_PORT_NUMBER
 # The disruptoor partition that keeps the second run's beacon nodes off the first run's until the playbook clears it.
@@ -109,13 +107,8 @@ def on_role(items, participants, role):
 
 def check_participants(participants):
     for participant in participants:
-        if (
-            participant.use_separate_vc != True
-            and participant.cl_type != constants.CL_TYPE.grandine
-        ):
-            fail(
-                "fast_forward needs a separate validator client for every participant except Grandine"
-            )
+        if participant.use_separate_vc != True:
+            fail("fast_forward needs a separate validator client for every participant")
 
 
 def describe(plan, fast_forward):
@@ -411,53 +404,6 @@ def confirm_delivered(plan):
         description="fast_forward drip delivered through the handover slot (otherwise see {0} in the ff-drip service)".format(
             HANDOVER_FILE
         ),
-    )
-
-
-# Loads the keys of in-process validators (Grandine) through their keymanager at the validator start time.
-def load_in_process_keys(
-    plan, fast_forward, all_cl_contexts, participants, validator_data
-):
-    specs = []
-    files = {}
-    for index, participant in enumerate(participants):
-        if participant.use_separate_vc or participant.validator_count == 0:
-            continue
-        ctx = all_cl_contexts[index]
-        keystores = validator_data.per_node_keystores[index]
-        mount = "/keys-{0}".format(index)
-        files[mount] = keystores.files_artifact_uuid
-        specs.append(
-            "{0}=http://{1}:{2}@{3}/{4}:{3}/{5}".format(
-                ctx.beacon_service_name,
-                ctx.beacon_service_name,
-                vc_shared.VALIDATOR_HTTP_PORT_NUM,
-                mount,
-                keystores.teku_keys_relative_dirpath,
-                keystores.teku_secrets_relative_dirpath,
-            )
-        )
-    if len(specs) == 0:
-        return
-    files[WATERMARK_DIR] = WATERMARK_ARTIFACT
-    files[SCRIPTS_DIR] = plan.upload_files(
-        src=static_files.FAST_FORWARD_SCRIPTS_DIRPATH, name="ff-scripts"
-    )
-    files[constants.KEYMANAGER_MOUNT_PATH_ON_CLIENTS] = plan.upload_files(
-        src=static_files.KEYMANAGER_PATH_FILEPATH, name="ff-keymanager-token"
-    )
-    plan.run_sh(
-        name="ff-keymanager-import",
-        description="Loading in-process validator keys and their watermark through the keymanager",
-        image=fast_forward.image,
-        files=files,
-        run="python3 -u {0}/keymanager_import.py --handover {1} --token-file {2} {3}".format(
-            SCRIPTS_DIR,
-            WATERMARK_DIR,
-            constants.KEYMANAGER_MOUNT_PATH_ON_CONTAINER,
-            " ".join(specs),
-        ),
-        wait="5m",
     )
 
 
