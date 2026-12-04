@@ -619,6 +619,9 @@ def input_parser(plan, input_args):
         if result["network_params"]["network"] != constants.NETWORK_NAME.kurtosis:
             fail("state_actor_params is only supported on the kurtosis network")
         for participant in result["participants"]:
+            # CL-only participants have no EL database to write
+            if participant["el_type"] == constants.EL_TYPE.none:
+                continue
             if participant["el_type"] not in state_actor_params["images"]:
                 fail(
                     "state_actor_params does not support el_type {0}: state-actor writes databases for {1}".format(

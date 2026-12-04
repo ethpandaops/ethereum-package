@@ -23,6 +23,8 @@ DATA_DIRPATH = "/data"
 MANIFEST_FILENAME = "state-actor-manifest.json"
 # Written into the datadir once the database is complete
 ROOT_FILENAME = ".state-actor-root"
+# What the database in the datadir was generated from
+KEY_FILENAME = ".state-actor-key"
 
 # Where each client's database goes inside its datadir
 DB_PATHS = {
@@ -148,7 +150,8 @@ def generate(
 
 
 # Shell command that writes the el_type database into the datadir mounted at
-# DATA_DIRPATH, logging to log_dir, and prints only the state root.
+# DATA_DIRPATH, logging to log_dir, and prints only the state root. On failure
+# it prints state-actor's log to stderr.
 def _generate_cmd(el_type, state_actor_params, network_params, log_dir):
     cmd = [
         "state-actor",
@@ -170,7 +173,7 @@ def _generate_cmd(el_type, state_actor_params, network_params, log_dir):
         + "/"
         + MANIFEST_FILENAME
     )
-    return "{0} > {1}/state-actor.log 2>&1 || {{ cat {1}/state-actor.log; exit 1; }}; grep -o '\"state_root\": *\"0x[0-9a-f]*\"' {2} | grep -o '0x[0-9a-f]*' | tr -d '\\n'".format(
+    return "{0} > {1}/state-actor.log 2>&1 || {{ cat {1}/state-actor.log >&2; exit 1; }}; grep -o '\"state_root\": *\"0x[0-9a-f]*\"' {2} | grep -o '0x[0-9a-f]*' | tr -d '\\n'".format(
         " ".join(cmd), log_dir, manifest
     )
 
@@ -247,9 +250,12 @@ def generate_el_databases(plan, state_actor_data, nodes):
         configs["state-actor-" + node.service_name] = ServiceConfig(
             image=state_actor_data.params.images[node.el_type],
             entrypoint=["sh", "-c"],
-            # Write the database once; a restarted generator keeps it
+            # A datadir keeps its database only while it was generated from the
+            # same input: a rerun has a new genesis timestamp, and a failed
+            # attempt leaves no key. Otherwise the datadir is wiped and written
+            # again. state-actor's log goes to the service logs on failure.
             cmd=[
-                "[ -f {0}/{1} ] || {{ ({2}) > {0}/{1}.tmp || printf failed > {0}/{1}.tmp; mv {0}/{1}.tmp {0}/{1}; }}; exec tail -f /dev/null".format(
+                'key="$STATE_ACTOR_KEY $(cat {3}/args {3}/spec.json | md5sum)"; if [ "$(cat {0}/{4} 2>/dev/null)" != "$key" ]; then find {0} -mindepth 1 -delete; ({2}) > {0}/{1}.tmp && [ -s {0}/{1}.tmp ] && mv {0}/{1}.tmp {0}/{1} && printf %s "$key" > {0}/{4} || printf failed > {0}/{1}; fi; exec tail -f /dev/null'.format(
                     DATA_DIRPATH,
                     ROOT_FILENAME,
                     _generate_cmd(
@@ -258,8 +264,22 @@ def generate_el_databases(plan, state_actor_data, nodes):
                         state_actor_data.network_params,
                         DATA_DIRPATH,
                     ),
+                    INPUT_DIRPATH,
+                    KEY_FILENAME,
                 )
             ],
+            env_vars={
+                "STATE_ACTOR_KEY": json.encode(
+                    [
+                        state_actor_data.params.images[node.el_type],
+                        node.el_type,
+                        genesis_fork(state_actor_data.network_params),
+                        state_actor_data.params.seed,
+                        state_actor_data.params.target_size,
+                        state_actor_data.params.extra_args,
+                    ]
+                ),
+            },
             files={
                 DATA_DIRPATH: node.datadir,
                 INPUT_DIRPATH: state_actor_data.input,
@@ -291,7 +311,8 @@ def generate_el_databases(plan, state_actor_data, nodes):
             ),
             description="Reading the state root {0} wrote".format(name),
         )
-        # "failed" when state-actor failed; its log is in the service logs
+        # "failed" when state-actor failed; its log is in the service logs, and
+        # rerunning the package wipes the datadir and tries again
         plan.verify(
             value=result["output"],
             assertion="==",
