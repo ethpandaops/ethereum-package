@@ -17,6 +17,11 @@ SNAPSHOT_DOWNLOAD_MAX_ATTEMPTS = 500
 SNAPSHOT_DOWNLOAD_WORKERS = 16
 SNAPSHOT_DOWNLOAD_CHUNK_BYTES = 64 * 1024 * 1024
 SNAPSHOT_DOWNLOAD_SCRIPT = r"""
+# The download runs as a child; this shell records its outcome as /tmp/finished
+# or /tmp/failed and stays up, so plan.wait reads a failure immediately instead
+# of polling a stopped container until its timeout. A bare ( ) & so that $! is
+# the download shell itself (a function wrapping ( ) would fork a second shell).
+(
 set -eu
 apk add --no-cache curl tar zstd
 BLOCK_HEIGHT=$(cat /shared/block_height.txt)
@@ -119,11 +124,22 @@ wait $!
 # sh has no pipefail: tar exits 0 if a failed stream happens to stop on a frame boundary
 [ ! -f "$T/failed" ] || { echo "download failed, datadir is incomplete" >&2; exit 1; }
 rm -rf "$T"
-touch /tmp/finished
+) & DL=$!
+# Forward a stop so the download's EXIT trap removes the staging dir from the volume
+trap 'kill "$DL" 2>/dev/null || true; wait "$DL" 2>/dev/null || true; exit 143' INT TERM
+rc=0; wait "$DL" || rc=$?
+if [ "$rc" -eq 0 ]; then
+  touch /tmp/finished
+else
+  echo "snapshot download failed (exit $rc), datadir is incomplete" >&2; touch /tmp/failed
+fi
 # keep the service up for plan.wait, still stoppable by TERM
 tail -f /dev/null &
 wait $!
 """
+SNAPSHOT_DOWNLOAD_OUTCOME = (
+    "for f in finished failed; do [ ! -f /tmp/$f ] || { printf $f; exit; }; done"
+)
 
 
 def shadowfork_prep(
@@ -263,13 +279,15 @@ def shadowfork_prep(
         index_str = shared_utils.zfill_custom(index + 1, len(str(len(participants))))
 
         el_service_name = "el-{0}-{1}-{2}".format(index_str, el_type, cl_type)
-        plan.wait(
+        outcome = plan.wait(
             service_name="shadowfork-{0}".format(el_service_name),
-            recipe=ExecRecipe(command=["cat", "/tmp/finished"]),
-            field="code",
-            assertion="==",
-            target_value=0,
+            recipe=ExecRecipe(command=["sh", "-c", SNAPSHOT_DOWNLOAD_OUTCOME]),
+            field="output",
+            assertion="IN",
+            target_value=["finished", "failed"],
             interval="1s",
             timeout=network_params.shadowfork_download_timeout,
         )
+        # A failed download fails the run now; its reason is in the service's logs
+        plan.verify(outcome["output"], "==", "finished")
     return latest_block, network_id
