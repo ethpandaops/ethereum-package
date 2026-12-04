@@ -1,0 +1,32 @@
+participants:
+  - el_type: geth
+    cl_type: lighthouse
+    supernode: true
+  - el_type: reth
+    cl_type: lighthouse
+  - el_type: besu
+    cl_type: teku
+  - el_type: nethermind
+    cl_type: prysm
+  - el_type: ethrex
+    cl_type: lodestar
+  - el_type: erigon
+    cl_type: nimbus
+  - el_type: nimbus
+    cl_type: grandine
+network_params:
+  genesis_delay: 120
+state_actor_params:
+  target_size: 50MB
+  spec:
+    entities:
+      - kind: contract
+        name: usdc-mock
+        template: erc20
+        parameters:
+          symbol: USDC
+          name: USD Coin
+          decimals: 18
+          total_owners: 1000
+additional_services:
+  - spamoor

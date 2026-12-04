@@ -5,6 +5,7 @@ el_admin_node_info = import_module("../../el/el_admin_node_info.star")
 el_shared = import_module("../el_shared.star")
 node_metrics = import_module("../../node_metrics_info.star")
 constants = import_module("../../package_io/constants.star")
+state_actor = import_module("../../state_actor/state_actor.star")
 
 # The dirpath of the execution data directory on the client container
 EXECUTION_DATA_DIRPATH_ON_CLIENT_CONTAINER = "/data/besu/execution-data"
@@ -185,6 +186,19 @@ def get_config(
             network_params.network,
             constants.EL_TYPE.besu,
         )
+
+    if launcher.el_cl_genesis_data.state_actor != None:
+        state_actor_cmd = state_actor.mount_el_data(
+            files,
+            launcher.el_cl_genesis_data.state_actor,
+            constants.EL_TYPE.besu,
+            EXECUTION_DATA_DIRPATH_ON_CLIENT_CONTAINER,
+        )
+        # Use the genesis state root stored in the database instead of computing
+        # it from genesis.json's alloc
+        cmd_str += " --genesis-state-hash-cache-enabled"
+        if state_actor_cmd != "":
+            cmd_str = state_actor_cmd + " && " + cmd_str
 
     # Add extra mounts - automatically handle file uploads
     processed_mounts = shared_utils.process_extra_mounts(
