@@ -348,7 +348,6 @@ def launch_participant_network(
             supernode=cl_context.supernode,
         )
 
-    ethereum_metrics_exporter_context = None
     all_ethereum_metrics_exporter_contexts = []
     all_xatu_sentry_contexts = []
     all_vc_contexts = []
@@ -386,6 +385,7 @@ def launch_participant_network(
             participant.node_selectors,
             global_node_selectors,
         )
+        ethereum_metrics_exporter_context = None
         if participant.ethereum_metrics_exporter_enabled and el_context != None:
             pair_name = "{0}-{1}-{2}".format(index_str, cl_type, el_type)
 
@@ -413,12 +413,9 @@ def launch_participant_network(
                 )
             )
 
-            all_ethereum_metrics_exporter_contexts.append(
-                ethereum_metrics_exporter_context
-            )
+        all_ethereum_metrics_exporter_contexts.append(ethereum_metrics_exporter_context)
 
-            xatu_sentry_context = None
-
+        xatu_sentry_context = None
         if participant.xatu_sentry_enabled:
             if el_type == constants.EL_TYPE.none:
                 pair_name = "{0}-{1}".format(index_str, cl_type)
@@ -443,7 +440,7 @@ def launch_participant_network(
                 )
             )
 
-            all_xatu_sentry_contexts.append(xatu_sentry_context)
+        all_xatu_sentry_contexts.append(xatu_sentry_context)
 
         # Create snooper RPC context for all participants if snooper is enabled
         snooper_el_rpc_context = None
@@ -685,16 +682,10 @@ def launch_participant_network(
                 else None
             )
 
-        ethereum_metrics_exporter_context = None
-
-        if participant.ethereum_metrics_exporter_enabled:
-            ethereum_metrics_exporter_context = all_ethereum_metrics_exporter_contexts[
-                index
-            ]
-        xatu_sentry_context = None
-
-        if participant.xatu_sentry_enabled and index < len(all_xatu_sentry_contexts):
-            xatu_sentry_context = all_xatu_sentry_contexts[index]
+        ethereum_metrics_exporter_context = all_ethereum_metrics_exporter_contexts[
+            index
+        ]
+        xatu_sentry_context = all_xatu_sentry_contexts[index]
 
         participant_entry = participant_module.new_participant(
             el_type,

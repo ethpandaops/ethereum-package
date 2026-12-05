@@ -1,0 +1,89 @@
+logging: info
+metricsAddr: ":{{ .MetricsPort }}"
+
+clickhouse:
+  dsn: "{{ .ClickHouseDSN }}"
+  insertSettings:
+    insert_quorum: 0
+
+services:
+{{- if .ServerPort }}
+  - name: server
+    type: server
+    config:
+      addr: ":{{ .ServerPort }}"
+{{- end }}
+{{- if .Cannon }}
+  - name: cannon
+    type: cannon
+    config:
+      ethereum:
+        overrideNetworkName: "{{ .NetworkName }}"
+        beacon:
+          address: "{{ .BeaconNodeAddress }}"
+{{- if .ExecutionNodeAddress }}
+        execution:
+          address: "{{ .ExecutionNodeAddress }}"
+      derivers:
+        execution:
+{{- range .ExecutionDerivers }}
+          {{ . }}:
+            enabled: true
+            iterator:
+              backfill:
+                enabled: true
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if .MimicryNodeRecords }}
+  - name: mimicry
+    type: mimicry
+    config:
+      captureDelay: 0s
+      ethereum:
+        overrideNetworkName: "{{ .NetworkName }}"
+      coordinator:
+        type: static
+        config:
+          nodeRecords:
+{{- range .MimicryNodeRecords }}
+            - "{{ . }}"
+{{- end }}
+{{- end }}
+{{- if .DiscoveryBootNodes }}
+  - name: discovery
+    type: discovery
+    config:
+      p2p:
+        type: static
+        ethereum:
+          beaconNodeAddress: "{{ .BeaconNodeAddress }}"
+          networkOverride: "{{ .NetworkName }}"
+        config:
+          networkIds:
+            - {{ .NetworkID }}
+          bootNodes:
+{{- range .DiscoveryBootNodes }}
+            - "{{ . }}"
+{{- end }}
+{{- end }}
+{{- if .Relays }}
+  - name: relay-monitor
+    type: relay-monitor
+    config:
+      ethereum:
+        network: "{{ .NetworkName }}"
+        beaconNodeUrl: "{{ .BeaconNodeAddress }}"
+      schedule:
+        atSlotTimes:
+          - 4s
+          - 12s
+      validatorRegistrations:
+        enabled: true
+        targetSweepDuration: 10m
+      relays:
+{{- range .Relays }}
+        - name: "{{ .Name }}"
+          url: "{{ .URL }}"
+{{- end }}
+{{- end }}

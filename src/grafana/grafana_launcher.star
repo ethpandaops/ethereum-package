@@ -52,6 +52,7 @@ def launch_grafana(
     tempo_query_url=None,
     clickhouse_host=None,
     clickhouse_port=None,
+    xatu=None,
 ):
     tolerations = shared_utils.get_tolerations(global_tolerations=global_tolerations)
 
@@ -67,6 +68,7 @@ def launch_grafana(
         tempo_query_url,
         clickhouse_host,
         clickhouse_port,
+        xatu,
         additional_dashboards=grafana_params.additional_dashboards,
     )
 
@@ -92,7 +94,7 @@ def launch_grafana(
         tolerations,
         grafana_params,
         public_ports,
-        clickhouse_host,
+        clickhouse_host != None or xatu != None,
     )
 
     plan.add_service(SERVICE_NAME, config)
@@ -106,10 +108,11 @@ def get_grafana_config_dir_artifact_uuid(
     tempo_query_url,
     clickhouse_host,
     clickhouse_port,
+    xatu,
     additional_dashboards=[],
 ):
     datasource_data = new_datasource_config_template_data(
-        prometheus_private_url, tempo_query_url, clickhouse_host, clickhouse_port
+        prometheus_private_url, tempo_query_url, clickhouse_host, clickhouse_port, xatu
     )
     datasource_template_and_data = shared_utils.new_template_and_data(
         datasource_config_template, datasource_data
@@ -156,7 +159,7 @@ def get_config(
     tolerations,
     grafana_params,
     public_ports,
-    clickhouse_host=None,
+    clickhouse_plugin=False,
 ):
     env_vars = {
         CONFIG_DIRPATH_ENV_VAR: GRAFANA_CONFIG_DIRPATH_ON_SERVICE,
@@ -165,7 +168,7 @@ def get_config(
         "GF_AUTH_ANONYMOUS_ORG_NAME": "Main Org.",
         "GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH": "/dashboards/default.json",
     }
-    if clickhouse_host != None:
+    if clickhouse_plugin:
         env_vars["GF_INSTALL_PLUGINS"] = "grafana-clickhouse-datasource 4.6.0"
     return ServiceConfig(
         image=grafana_params.image,
@@ -186,7 +189,7 @@ def get_config(
 
 
 def new_datasource_config_template_data(
-    prometheus_url, tempo_query_url, clickhouse_host, clickhouse_port
+    prometheus_url, tempo_query_url, clickhouse_host, clickhouse_port, xatu
 ):
     data = {"PrometheusURL": prometheus_url}
     if tempo_query_url != None:
@@ -194,6 +197,10 @@ def new_datasource_config_template_data(
     if clickhouse_host != None:
         data["ClickHouseHost"] = clickhouse_host
         data["ClickHousePort"] = clickhouse_port
+    if xatu != None:
+        data["XatuClickHouseHost"] = xatu.clickhouse_host
+        data["XatuClickHousePort"] = xatu.clickhouse_http_port
+        data["XatuClickHouseDatabase"] = xatu.database
     return data
 
 
