@@ -43,11 +43,16 @@ def launch_disruptoor(
     port_publisher,
     additional_service_index,
     docker_cache_params,
+    extra_partitions=[],
 ):
     tolerations = shared_utils.get_tolerations(global_tolerations=global_tolerations)
 
     validate_disruptoor_params(disruptoor_params)
-    disruptoor_state = get_disruptoor_state(disruptoor_params)
+    disruptoor_state = dict(get_disruptoor_state(disruptoor_params))
+    if extra_partitions:
+        disruptoor_state["partitions"] = (
+            list(disruptoor_state.get("partitions", [])) + extra_partitions
+        )
 
     config_files_artifact_name = None
     if disruptoor_state != {}:

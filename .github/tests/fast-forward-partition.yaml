@@ -1,0 +1,45 @@
+# EIP-8252 R1: 75% of stake (run a) finalizes while 25% (run b) builds its own branch for 20 epochs in isolation.
+# geth:eip8252 is built from nerolation/go-ethereum eip8252-state-retention; timeskip:local from timeskip with `timeskip serve` (#9).
+# Gates, heal and checks: assertoor's fast-forward-deep-reorg playbook. Needs kurtosis run --privileged (disruptoor).
+# Not in the nightly matrix: it needs the locally built geth:eip8252 and timeskip:local images.
+participants:
+  - el_type: geth
+    el_image: ethpandaops/geth:master
+    cl_type: lighthouse
+    cl_image: sigp/lighthouse:latest-unstable
+    vc_image: sigp/lighthouse:latest-unstable
+    supernode: true
+    validator_count: 96
+    count: 3
+  - el_type: ethrex
+    el_image: ethpandaops/ethrex:main
+    cl_type: lighthouse
+    cl_image: sigp/lighthouse:latest-unstable
+    vc_image: sigp/lighthouse:latest-unstable
+    supernode: true
+    validator_count: 48
+    ff_run: b
+  - el_type: geth
+    el_image: geth:eip8252
+    cl_type: lighthouse
+    cl_image: sigp/lighthouse:latest-unstable
+    vc_image: sigp/lighthouse:latest-unstable
+    supernode: true
+    validator_count: 48
+    ff_run: b
+network_params:
+  gloas_fork_epoch: 0
+fast_forward:
+  enabled: true
+  history: full
+  image: timeskip:local
+  until:
+    epoch: 26
+    state: finalized
+  runs:
+    - name: a
+    - name: b
+      split_epoch: 6
+      epochs: 20
+additional_services:
+  - assertoor
