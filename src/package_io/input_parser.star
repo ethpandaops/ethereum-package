@@ -1468,9 +1468,8 @@ def parse_network_params(plan, input_args):
 
     # Only the deep-reorg playbook removes the runs partition, so without assertoor the runs stay apart for good and
     # the second run's validator clients never start.
-    if (
-        result["fast_forward"].runs != None
-        and "assertoor" not in result["additional_services"]
+    if result["fast_forward"].runs != None and "assertoor" not in result.get(
+        "additional_services", []
     ):
         fail(
             "fast_forward.runs needs assertoor in additional_services: its deep-reorg playbook heals the partition"
@@ -2128,6 +2127,7 @@ def default_participant():
         "skip_start": False,
         # fast_forward.runs: the name of the generated run this participant's nodes follow; empty for the first run.
         "ff_run": "",
+        "ff_role": "main",
     }
 
 
@@ -2187,6 +2187,8 @@ FAST_FORWARD_ACTIVATING_SLOTS_BEFORE = 10
 
 # Time from genesis placement to the activating handover, covering generation, insertion and VC start.
 FAST_FORWARD_ACTIVATING_LAUNCH_SECONDS = 90
+# Must match HANDOVER_LEAD_SLOTS in src/fast_forward/fast_forward.star.
+FAST_FORWARD_HANDOVER_LEAD_SLOTS = 4
 
 # Scheduled forks the generator can build through; anything else has to activate live, after the cut-off.
 FAST_FORWARD_GENERATED_FORKS = (
@@ -2567,9 +2569,13 @@ def resolve_activating(
             )
         )
     seconds_per_slot = network_params["seconds_per_slot"]
+    # The launch budget, plus the handover lead replay-beacon keeps before a fixed handover slot and one more slot.
     launch_slots = (
-        FAST_FORWARD_ACTIVATING_LAUNCH_SECONDS + seconds_per_slot - 1
-    ) // seconds_per_slot
+        (FAST_FORWARD_ACTIVATING_LAUNCH_SECONDS + seconds_per_slot - 1)
+        // seconds_per_slot
+        + FAST_FORWARD_HANDOVER_LEAD_SLOTS
+        + 1
+    )
     handover_slot = until_epoch * slots_per_epoch - slots_before - 1
     genesis_slot = handover_slot - launch_slots
     if genesis_slot < 1:
