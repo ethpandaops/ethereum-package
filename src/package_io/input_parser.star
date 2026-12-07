@@ -1475,6 +1475,19 @@ def parse_network_params(plan, input_args):
             "fast_forward.runs needs assertoor in additional_services: its deep-reorg playbook heals the partition"
         )
 
+    # An appended MEV builder participant has no ff_run label, so its beacon node would sit outside the partition and
+    # bridge the two runs.
+    if result["fast_forward"].runs != None and result.get("mev_type") not in (
+        None,
+        constants.MOCK_MEV_TYPE,
+        constants.BUILDOOR_MEV_TYPE,
+    ):
+        fail(
+            "fast_forward.runs does not support mev_type {0}: its builder participant would bridge the partition".format(
+                result.get("mev_type")
+            )
+        )
+
     total_participant_count = 0
     actual_num_validators = 0
     # validation of the above defaults

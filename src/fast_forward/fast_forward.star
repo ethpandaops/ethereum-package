@@ -107,7 +107,8 @@ def on_role(items, participants, role):
 
 def check_participants(participants):
     for participant in participants:
-        if participant.use_separate_vc != True:
+        # A participant without validators (such as an appended MEV builder) has no keys to hand over.
+        if participant.validator_count > 0 and participant.use_separate_vc != True:
             fail("fast_forward needs a separate validator client for every participant")
 
 
