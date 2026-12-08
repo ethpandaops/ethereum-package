@@ -772,26 +772,28 @@ def input_parser(plan, input_args):
             + "your apache settings have been silently routed to nginx."
         )
 
-    # Temporary hack while FOCIL is kept separate from frames: if the user did
-    # not set network_params.frames_enabled explicitly and any participant runs
-    # a "frame" or "bogota" image, disable the Heze fork on the CL side
-    # (FRAMES_ENABLED=true) while the EL still activates bogota at
-    # HEZE_FORK_EPOCH. An explicit frames_enabled: false disables this
-    # auto-detection (needed when pairing a bogota/frame EL image with a
-    # rescoped Heze CL image).
+    # Legacy EL-only bogota/frames toggle: unless frames_enabled is set
+    # explicitly, auto-enable FRAMES_ENABLED=true (disabling CL Heze while EL
+    # still activates bogota) when any participant image matches "frame" or "bogota".
     user_network_params = input_args.get("network_params") or {}
-    if (
-        "frames_enabled" not in user_network_params
-        and not result["network_params"]["frames_enabled"]
-    ):
+    if "frames_enabled" not in user_network_params:
+        matched_image = ""
         for participant in result["participants"]:
-            images = [
+            for image in (
                 participant["el_image"],
                 participant["cl_image"],
                 participant["vc_image"],
-            ]
-            if any([tag in image for image in images for tag in ("frame", "bogota")]):
+            ):
+                if image and any([tag in image for tag in ("frame", "bogota")]):
+                    matched_image = image
+                    break
+            if matched_image:
                 result["network_params"]["frames_enabled"] = True
+                plan.print(
+                    "Auto-enabled frames_enabled (CL Heze disabled, EL bogota active) because participant image '{0}' matches 'frame' or 'bogota'. Set network_params.frames_enabled: false to keep CL Heze active.".format(
+                        matched_image
+                    )
+                )
                 break
 
     return struct(

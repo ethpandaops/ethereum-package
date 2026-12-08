@@ -880,8 +880,8 @@ network_params:
   deploy_eip8282_contracts: true
 
   # Whether to include the EIP-8483 validator and builder PQ registration
-  # predeploys in genesis when heze_fork_epoch or eip8483_fork_epoch is
-  # scheduled (requires ethereum-genesis-generator >= 6.2.11)
+  # predeploys in genesis on non-shadowfork networks when heze_fork_epoch or
+  # eip8483_fork_epoch is scheduled (requires ethereum-genesis-generator >= 6.2.11)
   # Defaults to true
   deploy_eip8483_contracts: true
 
@@ -965,9 +965,9 @@ network_params:
   # Defaults to 18446744073709551615
   eip8483_fork_epoch: 18446744073709551615
 
-  # Temporary hack while FOCIL is kept separate from frames: disables the Heze
-  # fork on the CL side (HEZE_FORK_EPOCH pinned to max uint64 in the CL config)
-  # while the EL still activates bogota at heze_fork_epoch.
+  # Legacy EL-only bogota/frames toggle: disables the Heze fork on the CL side
+  # (HEZE_FORK_EPOCH pinned to max uint64 in the CL config) while the EL still
+  # activates bogota at heze_fork_epoch.
   # Auto-enabled when any participant image contains "frame" or "bogota",
   # unless frames_enabled is explicitly set to false.
   # Defaults to false
