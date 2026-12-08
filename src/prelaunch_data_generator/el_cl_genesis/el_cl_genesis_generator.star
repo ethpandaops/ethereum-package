@@ -187,7 +187,10 @@ def new_env_file_for_el_cl_genesis_data(
         "DeployEip8282Contracts": network_params.deploy_eip8282_contracts,
         "DeployEip8483Contracts": "true"
         if network_params.deploy_eip8483_contracts
-        and network_params.eip8483_fork_epoch != constants.FAR_FUTURE_EPOCH
+        and (
+            network_params.heze_fork_epoch != constants.FAR_FUTURE_EPOCH
+            or network_params.eip8483_fork_epoch != constants.FAR_FUTURE_EPOCH
+        )
         else "false",
         "ShardCommitteePeriod": network_params.shard_committee_period,
         "AttestationDueBpsGloas": network_params.attestation_due_bps_gloas,

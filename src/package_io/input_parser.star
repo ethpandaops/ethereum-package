@@ -772,6 +772,28 @@ def input_parser(plan, input_args):
             + "your apache settings have been silently routed to nginx."
         )
 
+    # Temporary hack while FOCIL is kept separate from frames: if the user did
+    # not set network_params.frames_enabled explicitly and any participant runs
+    # a "frame" or "bogota" image, disable the Heze fork on the CL side
+    # (FRAMES_ENABLED=true) while the EL still activates bogota at
+    # HEZE_FORK_EPOCH. An explicit frames_enabled: false disables this
+    # auto-detection (needed when pairing a bogota/frame EL image with a
+    # rescoped Heze CL image).
+    user_network_params = input_args.get("network_params") or {}
+    if (
+        "frames_enabled" not in user_network_params
+        and not result["network_params"]["frames_enabled"]
+    ):
+        for participant in result["participants"]:
+            images = [
+                participant["el_image"],
+                participant["cl_image"],
+                participant["vc_image"],
+            ]
+            if any([tag in image for image in images for tag in ("frame", "bogota")]):
+                result["network_params"]["frames_enabled"] = True
+                break
+
     return struct(
         participants=[
             struct(
