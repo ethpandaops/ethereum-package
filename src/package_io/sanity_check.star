@@ -458,6 +458,7 @@ SUBCATEGORY_PARAMS = {
         "extra_env",
     ],
     "state_actor_params": [
+        "enabled",
         "images",
         "target_size",
         "spec",

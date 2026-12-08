@@ -17,6 +17,7 @@ participants:
 network_params:
   genesis_delay: 120
 state_actor_params:
+  enabled: true
   target_size: 50MB
   spec:
     entities:

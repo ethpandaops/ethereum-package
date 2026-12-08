@@ -1880,6 +1880,8 @@ ethereum_genesis_generator_params:
 # Pre-populate the EL databases with state-actor (https://github.com/ethereum/state-actor)
 # Used when target_size or spec is set. See "Pre-populated state with state-actor" below.
 state_actor_params:
+  # Write each EL's database with state-actor before the ELs start
+  enabled: false
   # state-actor image per EL type, merged over these defaults. Supported EL types:
   # geth, reth, besu, nethermind, ethrex, erigon, nimbus
   images:
@@ -1895,7 +1897,7 @@ state_actor_params:
   # Entities to add, in state-actor's --spec format, such as
   # {entities: [{kind: eoa, address: "0x...", balance: "1000"}]}
   spec: {}
-  # Seed for the synthetic state
+  # Seed for the synthetic state, a non-zero integer
   seed: 1
   # Extra state-actor flags, such as ["--storage-model=mainnet"]
   extra_args: []
@@ -2397,7 +2399,7 @@ Here's a table of where the keys are used
 
 ## Pre-populated state with state-actor
 
-[state-actor](https://github.com/ethereum/state-actor) writes an EL client's database directly, so a devnet can start with gigabytes of mainnet-shaped state without importing a huge genesis `alloc`. Set `state_actor_params.target_size`, `state_actor_params.spec`, or both:
+[state-actor](https://github.com/ethereum/state-actor) writes an EL client's database directly, so a devnet can start with gigabytes of mainnet-shaped state without importing a huge genesis `alloc`. Set `state_actor_params.enabled`, then size the state with `target_size`, add entities with `spec`, or both. With neither, the databases hold only the genesis `alloc`.
 
 ```yaml
 participants:
@@ -2411,6 +2413,7 @@ network_params:
   genesis_delay: 1800 # leave time to generate every node's database
   gloas_fork_epoch: 2
 state_actor_params:
+  enabled: true
   target_size: 10GB
 ```
 
@@ -2430,7 +2433,8 @@ Limitations:
 - Only the `kurtosis` network is supported.
 - state-actor writes a Prague, Osaka or Amsterdam genesis: `electra_fork_epoch` must be 0, and Heze must be scheduled after genesis.
 - state-actor specs cannot set storage, so genesis storage outside the system contracts state-actor writes itself is dropped with a warning. Before an Amsterdam genesis, that is the pre-Gloas inhibitor slot of the EIP-8282 exit contract.
-- The genesis time is fixed before the databases are generated, so raise `genesis_delay` to cover generating the largest one. Every node needs disk for its own copy of the state.
+- The genesis time is fixed before the databases are generated, so raise `genesis_delay` to cover generating the largest one. Every node needs disk for its own copy of the state, which takes more space than `target_size`: about 13GB for geth and 16GB for nethermind at 10GB. On Kubernetes, raise each participant's `el_volume_size` (in MB) to fit, since the default volumes are 3GB to 5GB.
+- `geth` with archive mode and `reth` without `el_storage_type: full` get a database written with `--archive`.
 - `besu` with `el_storage_type: archive` is not supported, since state-actor writes Bonsai storage.
 - `reth` derives its fork ID from the genesis hash of `genesis.json`'s `alloc`, not of its database, so it follows the chain through its CL but cannot peer with other ELs. The first participant's EL is the other ELs' bootnode, so put another EL first.
 

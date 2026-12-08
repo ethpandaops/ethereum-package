@@ -52,10 +52,7 @@ GENERATION_TIMEOUT = "6h"
 
 
 def enabled(state_actor_params):
-    return (
-        state_actor_params.target_size != ""
-        or len(state_actor_params.spec.get("entities", [])) > 0
-    )
+    return state_actor_params.enabled
 
 
 # The fork state-actor writes the genesis at: the latest one active at genesis.
@@ -151,8 +148,9 @@ def generate(
 
 # Shell command that writes the el_type database into the datadir mounted at
 # DATA_DIRPATH, logging to log_dir, and prints only the state root. On failure
-# it prints state-actor's log to stderr.
-def _generate_cmd(el_type, state_actor_params, network_params, log_dir):
+# it prints state-actor's log to stderr. archive adds the archive-mode metadata,
+# which leaves the state root unchanged.
+def _generate_cmd(el_type, state_actor_params, network_params, log_dir, archive=False):
     cmd = [
         "state-actor",
         "--client=" + el_type,
@@ -164,6 +162,8 @@ def _generate_cmd(el_type, state_actor_params, network_params, log_dir):
     ]
     if state_actor_params.target_size != "":
         cmd.append("--target-size=" + state_actor_params.target_size)
+    if archive:
+        cmd.append("--archive")
     cmd.extend(state_actor_params.extra_args)
 
     # state-actor writes the manifest next to the database, or into the datadir
@@ -264,6 +264,7 @@ def generate_el_databases(plan, state_actor_data, nodes):
                         state_actor_data.params,
                         state_actor_data.network_params,
                         DATA_DIRPATH,
+                        node.archive,
                     ),
                     INPUT_DIRPATH,
                     KEY_FILENAME,
@@ -278,6 +279,7 @@ def generate_el_databases(plan, state_actor_data, nodes):
                         state_actor_data.params.seed,
                         state_actor_data.params.target_size,
                         state_actor_data.params.extra_args,
+                        node.archive,
                     ]
                 ),
                 # The root every datadir is checked against, which the geth

@@ -613,11 +613,17 @@ def input_parser(plan, input_args):
             )
 
     state_actor_params = result["state_actor_params"]
-    if state_actor_params["target_size"] != "" or state_actor_params["spec"].get(
-        "entities"
-    ):
+    if state_actor_params["enabled"]:
         if result["network_params"]["network"] != constants.NETWORK_NAME.kurtosis:
             fail("state_actor_params is only supported on the kurtosis network")
+        # Every writer must produce the same state, and state-actor seeds a 0
+        # seed from the clock
+        if type(state_actor_params["seed"]) != "int" or state_actor_params["seed"] == 0:
+            fail(
+                "state_actor_params.seed must be a non-zero integer, got: {0}".format(
+                    state_actor_params["seed"]
+                )
+            )
         for participant in result["participants"]:
             # CL-only participants have no EL database to write
             if participant["el_type"] == constants.EL_TYPE.none:
@@ -1260,6 +1266,7 @@ def input_parser(plan, input_args):
             extra_env=result["ethereum_genesis_generator_params"]["extra_env"],
         ),
         state_actor_params=struct(
+            enabled=result["state_actor_params"]["enabled"],
             images=result["state_actor_params"]["images"],
             target_size=result["state_actor_params"]["target_size"],
             spec=result["state_actor_params"]["spec"],
@@ -2960,10 +2967,11 @@ def get_default_ethereum_genesis_generator_params():
 
 def get_default_state_actor_params():
     return {
+        # Write each EL's database with state-actor
+        "enabled": False,
         # state-actor image per EL type
         "images": dict(constants.DEFAULT_STATE_ACTOR_IMAGES),
-        # Database size budget for synthetic state, such as "10GB". State
-        # actor is used when this or spec is set.
+        # Database size budget for synthetic state, such as "10GB"
         "target_size": "",
         # state-actor --spec entities, such as {"entities": [...]}
         "spec": {},

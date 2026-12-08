@@ -131,6 +131,7 @@ def launch(
                 struct(
                     service_name=service_name,
                     el_type=participant.el_type,
+                    archive=_state_actor_archive(participant),
                     datadir=el_shared.get_persistent_data_directory(
                         participant,
                         service_name,
@@ -329,6 +330,22 @@ def launch(
 
     plan.print("Successfully added {0} EL participants".format(num_participants))
     return all_el_contexts
+
+
+# Whether the EL runs in archive mode, matching its launcher, so state-actor
+# writes the archive metadata it boots from. Only geth and reth have archive
+# writers; erigon's is a no-op.
+def _state_actor_archive(participant):
+    if participant.el_type == constants.EL_TYPE.geth:
+        return (
+            participant.el_storage_type == "archive"
+            or "--gcmode=archive" in participant.el_extra_params
+            or "--gcmode archive" in participant.el_extra_params
+        )
+    if participant.el_type == constants.EL_TYPE.reth:
+        # reth runs archive unless it gets --full
+        return participant.el_storage_type != "full"
+    return False
 
 
 def _el_service_name(participants, index, participant):
