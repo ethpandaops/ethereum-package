@@ -2435,7 +2435,8 @@ Limitations:
 
 - Only the `kurtosis` network is supported.
 - state-actor writes a Prague, Osaka or Amsterdam genesis: `electra_fork_epoch` must be 0, and Heze must be scheduled after genesis.
-- state-actor specs cannot set storage, and state-actor writes its system contracts without storage, so all genesis storage is dropped with a warning. With the default genesis, that is the inhibitor slot of the EIP-8282 exit contract.
+- state-actor specs cannot set storage, and state-actor writes its system contracts without storage, so all genesis storage is dropped with a warning. With the default genesis, that is the deposit contract's `zero_hashes`, the EIP-7002 and EIP-7251 excess inhibitors, and with Gloas scheduled the EIP-8282 exit contract's inhibitor. Consensus is unaffected, since deposits come from EIP-6110 requests, but the deposit contract's `get_deposit_root()` returns a wrong value.
+- The `:main` erigon writer writes Erigon's DB schema 7.1, which `erigontech/erigon:latest` cannot read yet. Until a newer erigon release, run erigon with `el_image: ethpandaops/erigon:main`, or pin `state_actor_params.images.erigon` to `ghcr.io/ethereum/state-actor-erigon:main-bb9972f`.
 - The genesis time is fixed before the databases are generated, so raise `genesis_delay` to cover generating the largest one. Every node needs disk for its own copy of the state, which takes more space than `target_size`: about 13GB for geth and 16GB for nethermind at 10GB. On Kubernetes, raise each participant's `el_volume_size` (in MB) to fit, since the default volumes are 3GB to 5GB.
 - `geth` with archive mode and `reth` without `el_storage_type: full` get a database written with `--archive`.
 - `besu` with `el_storage_type: archive` is not supported, since state-actor writes Bonsai storage.

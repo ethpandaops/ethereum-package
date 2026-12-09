@@ -328,8 +328,9 @@ def generate_el_databases(plan, state_actor_data, nodes):
         plan.remove_service(name)
 
 
-# Returns the shell commands to run before an EL of el_type with datadir
-# datadir starts, mounting what they need into files ("" when there are none).
+# Returns the shell commands to run before a geth or erigon EL with datadir
+# datadir starts, mounting what they need into files. The other clients only
+# need a flag.
 def mount_el_data(files, state_actor_data, el_type, datadir):
     # Replace the chain config state-actor stored, which only has the forks
     # active at genesis, with the network's fork and blob schedule.
@@ -346,4 +347,3 @@ def mount_el_data(files, state_actor_data, el_type, datadir):
                 EL_TOOLS_MOUNT_DIRPATH, EL_CHAIN_CONFIG_MOUNT_DIRPATH, datadir
             )
         )
-    return ""

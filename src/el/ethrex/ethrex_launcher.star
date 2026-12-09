@@ -4,7 +4,6 @@ el_context = import_module("../../el/el_context.star")
 el_admin_node_info = import_module("../../el/el_admin_node_info.star")
 node_metrics = import_module("../../node_metrics_info.star")
 constants = import_module("../../package_io/constants.star")
-state_actor = import_module("../../state_actor/state_actor.star")
 el_shared = import_module("../el_shared.star")
 
 RPC_PORT_NUM = 8545
@@ -158,14 +157,7 @@ def get_config(
             constants.EL_TYPE.ethrex,
         )
 
-    state_actor_cmd = ""
     if launcher.el_cl_genesis_data.state_actor != None:
-        state_actor_cmd = state_actor.mount_el_data(
-            files,
-            launcher.el_cl_genesis_data.state_actor,
-            constants.EL_TYPE.ethrex,
-            EXECUTION_DATA_DIRPATH_ON_CLIENT_CONTAINER,
-        )
         # Trust the database's genesis state instead of recomputing it from
         # genesis.json's alloc
         cmd.append("--skip-genesis-validation")
@@ -211,7 +203,6 @@ def get_config(
         "/usr/local/bin/ethrex",
         "ethrex",
         cmd,
-        pre_cmd=state_actor_cmd,
     )
 
     el_shared.apply_resource_limits(config_args, participant)

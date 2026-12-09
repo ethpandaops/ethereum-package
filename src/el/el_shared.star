@@ -107,24 +107,19 @@ def mount_el_binary_artifact(files, el_binary_artifact):
         files["/opt/bin"] = el_binary_artifact.artifact
 
 
-# Binary injection and pre-start commands - override entrypoint and cmd only
-# when a binary is provided or pre_cmd is set. Runs pre_cmd, copies the
-# injected binary over dest_path, then runs binary_invocation with the
-# original cmd args.
+# Binary injection - override entrypoint and cmd only when binary is provided.
+# Copies the injected binary over dest_path, then runs binary_invocation with
+# the original cmd args.
 def apply_el_binary_override(
-    config_args, el_binary_artifact, dest_path, binary_invocation, cmd, pre_cmd=""
+    config_args, el_binary_artifact, dest_path, binary_invocation, cmd
 ):
-    steps = []
-    if pre_cmd != "":
-        steps.append(pre_cmd)
     if el_binary_artifact != None:
-        steps.append(
-            "cp /opt/bin/{0} {1}".format(el_binary_artifact.filename, dest_path)
-        )
-    if steps:
         config_args["entrypoint"] = ["sh", "-c"]
         config_args["cmd"] = [
-            " && ".join(steps + ["{0} ".format(binary_invocation) + " ".join(cmd)])
+            "cp /opt/bin/{0} {1} && {2} ".format(
+                el_binary_artifact.filename, dest_path, binary_invocation
+            )
+            + " ".join(cmd)
         ]
 
 

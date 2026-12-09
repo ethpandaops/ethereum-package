@@ -5,7 +5,6 @@ el_admin_node_info = import_module("../../el/el_admin_node_info.star")
 el_shared = import_module("../el_shared.star")
 node_metrics = import_module("../../node_metrics_info.star")
 constants = import_module("../../package_io/constants.star")
-state_actor = import_module("../../state_actor/state_actor.star")
 
 # The dirpath of the execution data directory on the client container
 EXECUTION_DATA_DIRPATH_ON_CLIENT_CONTAINER = "/data/nethermind/execution-data"
@@ -162,14 +161,7 @@ def get_config(
             constants.EL_TYPE.nethermind,
         )
 
-    state_actor_cmd = ""
     if launcher.el_cl_genesis_data.state_actor != None:
-        state_actor_cmd = state_actor.mount_el_data(
-            files,
-            launcher.el_cl_genesis_data.state_actor,
-            constants.EL_TYPE.nethermind,
-            EXECUTION_DATA_DIRPATH_ON_CLIENT_CONTAINER,
-        )
         # state-actor writes nethermind's flat state layout
         cmd.append("--FlatDb.Enabled=true")
 
@@ -215,7 +207,6 @@ def get_config(
         "/nethermind/nethermind",
         "/nethermind/nethermind",
         cmd,
-        pre_cmd=state_actor_cmd,
     )
 
     el_shared.apply_resource_limits(config_args, participant)

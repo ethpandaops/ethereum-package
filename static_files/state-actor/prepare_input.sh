@@ -53,7 +53,9 @@ jq --slurpfile user "$user_spec" --argjson written_by_state_actor "$written_by_s
           | select($written_by_state_actor | index($address) | not)
           | .value as $account
           | (($account.code // "") | if . == "" or . == "0x" then null else . end) as $code
-          | (($account.balance // "0") | tostring) as $balance
+          # state-actor rejects hex with leading zeros, such as 0x0a
+          | (($account.balance // "0") | tostring
+            | if test("^0[xX]") then "0x" + (.[2:] | sub("^0+(?=.)"; "")) else . end) as $balance
           | (($account.nonce // 0) | to_int) as $nonce
           | select($code != null or ($balance | to_int) > 0 or $nonce > 0)
           | {kind: (if $code == null then "eoa" else "contract" end), address: $address}
