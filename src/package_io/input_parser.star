@@ -613,6 +613,13 @@ def input_parser(plan, input_args):
             )
 
     state_actor_params = result["state_actor_params"]
+    if not state_actor_params["enabled"] and (
+        state_actor_params["target_size"] != ""
+        or state_actor_params["spec"].get("entities")
+    ):
+        plan.print(
+            "WARNING: state_actor_params.target_size and spec are ignored, since state_actor_params.enabled is false"
+        )
     if state_actor_params["enabled"]:
         if result["network_params"]["network"] != constants.NETWORK_NAME.kurtosis:
             fail("state_actor_params is only supported on the kurtosis network")

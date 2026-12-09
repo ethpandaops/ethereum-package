@@ -1878,7 +1878,7 @@ ethereum_genesis_generator_params:
   extra_env: {}
 
 # Pre-populate the EL databases with state-actor (https://github.com/ethereum/state-actor)
-# Used when target_size or spec is set. See "Pre-populated state with state-actor" below.
+# Used when enabled is true. See "Pre-populated state with state-actor" below.
 state_actor_params:
   # Write each EL's database with state-actor before the ELs start
   enabled: false
@@ -2405,10 +2405,13 @@ Here's a table of where the keys are used
 participants:
   - el_type: geth
     cl_type: lighthouse
+    el_volume_size: 20000 # MB; the 3GB to 5GB defaults are too small on Kubernetes
   - el_type: nethermind
     cl_type: teku
+    el_volume_size: 20000
   - el_type: besu
     cl_type: prysm
+    el_volume_size: 20000
 network_params:
   genesis_delay: 1800 # leave time to generate every node's database
   gloas_fork_epoch: 2
@@ -2432,7 +2435,7 @@ Limitations:
 
 - Only the `kurtosis` network is supported.
 - state-actor writes a Prague, Osaka or Amsterdam genesis: `electra_fork_epoch` must be 0, and Heze must be scheduled after genesis.
-- state-actor specs cannot set storage, so genesis storage outside the system contracts state-actor writes itself is dropped with a warning. Before an Amsterdam genesis, that is the pre-Gloas inhibitor slot of the EIP-8282 exit contract.
+- state-actor specs cannot set storage, and state-actor writes its system contracts without storage, so all genesis storage is dropped with a warning. With the default genesis, that is the inhibitor slot of the EIP-8282 exit contract.
 - The genesis time is fixed before the databases are generated, so raise `genesis_delay` to cover generating the largest one. Every node needs disk for its own copy of the state, which takes more space than `target_size`: about 13GB for geth and 16GB for nethermind at 10GB. On Kubernetes, raise each participant's `el_volume_size` (in MB) to fit, since the default volumes are 3GB to 5GB.
 - `geth` with archive mode and `reth` without `el_storage_type: full` get a database written with `--archive`.
 - `besu` with `el_storage_type: archive` is not supported, since state-actor writes Bonsai storage.

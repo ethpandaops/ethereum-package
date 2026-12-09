@@ -66,11 +66,12 @@ jq --slurpfile user "$user_spec" --argjson written_by_state_actor "$written_by_s
     }
 ' "$genesis" >"$out/spec.json"
 
-dropped_storage=$(jq -r --argjson written_by_state_actor "$written_by_state_actor" '
+# state-actor writes its system contracts without storage too, so this covers
+# them as well, such as the EIP-8282 exit contract's inhibitor slot.
+dropped_storage=$(jq -r '
   .alloc | to_entries[]
   | select((.value.storage // {}) | length > 0)
   | .key | ascii_downcase | if startswith("0x") then . else "0x" + . end
-  | select(IN($written_by_state_actor[]) | not)
 ' "$genesis")
 if [ -n "$dropped_storage" ]; then
   echo "WARNING: state-actor specs cannot set storage; genesis storage is dropped for:"
