@@ -775,14 +775,6 @@ network_params:
   # Defaults to 7500 basis points (75% of slot duration)
   payload_attestation_due_bps: 7500
 
-  # View freeze cutoff timing (legacy, unused by current consensus-specs)
-  # Defaults to 7500 basis points (75% of slot duration)
-  view_freeze_cutoff_bps: 7500
-
-  # EIP-7805 inclusion list due timing
-  # Defaults to 7500 basis points (75% of slot duration)
-  inclusion_list_due_bps: 7500
-
   # Maximum request blocks for Deneb fork
   # Defaults to 128
   max_request_blocks_deneb: 128
@@ -879,8 +871,8 @@ network_params:
   deploy_eip8282_contracts: true
 
   # Whether to include the EIP-8483 validator and builder PQ registration
-  # predeploys in genesis on non-shadowfork networks when heze_fork_epoch or
-  # eip8483_fork_epoch is scheduled (requires ethereum-genesis-generator >= 6.2.11)
+  # predeploys in genesis on non-shadowfork networks when heze_fork_epoch is
+  # scheduled and frames_enabled is false (requires ethereum-genesis-generator >= 6.2.11)
   # Defaults to true
   deploy_eip8483_contracts: true
 
@@ -917,6 +909,16 @@ network_params:
   # Gloas fork epoch
   # Defaults to 18446744073709551615
   gloas_fork_epoch: 18446744073709551615
+
+  # Heze fork epoch
+  # Defaults to 18446744073709551615
+  heze_fork_epoch: 18446744073709551615
+
+  # Legacy EL-only bogota/frames toggle: disables the Heze fork on the CL side
+  # (HEZE_FORK_EPOCH pinned to max uint64 in the CL config) while the EL still
+  # activates bogota at heze_fork_epoch.
+  # Defaults to false
+  frames_enabled: false
 
   # Network sync base url for syncing public networks from a custom snapshot (mostly useful for shadowforks)
   # Defaults to "https://snapshots.ethpandaops.io/"
@@ -955,23 +957,6 @@ network_params:
   target_blobs_per_block_electra: 6
   # Base fee update fraction for Electra fork (default 5007716)
   base_fee_update_fraction_electra: 5007716
-
-  # Heze fork epoch
-  # Defaults to 18446744073709551615
-  heze_fork_epoch: 18446744073709551615
-
-  # EIP-8483 fork epoch
-  # Defaults to 18446744073709551615
-  eip8483_fork_epoch: 18446744073709551615
-
-  # Legacy EL-only bogota/frames toggle: disables the Heze fork on the CL side
-  # (HEZE_FORK_EPOCH pinned to max uint64 in the CL config) while the EL still
-  # activates bogota at heze_fork_epoch.
-  # Auto-enabled when heze_fork_epoch is scheduled and any participant image
-  # contains "frame" or "bogota", unless frames_enabled is set explicitly.
-  # Defaults to false
-  frames_enabled: false
-
 
   # Preset for the network
   # Default: "mainnet"

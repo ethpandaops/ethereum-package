@@ -573,7 +573,7 @@ def input_parser(plan, input_args):
         )
 
     if (
-        "gas_limit_schedule" not in input_args.get("network_params", {})
+        "gas_limit_schedule" not in (input_args.get("network_params") or {})
         and result["network_params"]["gloas_fork_epoch"] != constants.FAR_FUTURE_EPOCH
     ):
         result["network_params"]["gas_limit_schedule"] = [
@@ -772,33 +772,24 @@ def input_parser(plan, input_args):
             + "your apache settings have been silently routed to nginx."
         )
 
-    # Legacy EL-only bogota/frames toggle: unless frames_enabled is set
-    # explicitly, auto-enable FRAMES_ENABLED=true (disabling CL Heze while EL
-    # still activates bogota) when Heze is scheduled and any participant image
-    # matches "frame" or "bogota".
-    user_network_params = input_args.get("network_params") or {}
-    if (
-        "frames_enabled" not in user_network_params
-        and result["network_params"]["heze_fork_epoch"] != constants.FAR_FUTURE_EPOCH
-    ):
-        matched_image = ""
-        for participant in result["participants"]:
-            for image in (
-                participant["el_image"],
-                participant["cl_image"],
-                participant["vc_image"],
-            ):
-                if image and any([tag in image for tag in ("frame", "bogota")]):
-                    matched_image = image
-                    break
-            if matched_image:
-                result["network_params"]["frames_enabled"] = True
-                plan.print(
-                    "Auto-enabled frames_enabled (CL Heze disabled, EL bogota active) because participant image '{0}' matches 'frame' or 'bogota'. Set network_params.frames_enabled: false to keep CL Heze active.".format(
-                        matched_image
-                    )
+    if result["network_params"]["heze_fork_epoch"] != constants.FAR_FUTURE_EPOCH:
+        if (
+            result["network_params"]["gloas_fork_epoch"] == constants.FAR_FUTURE_EPOCH
+            or result["network_params"]["heze_fork_epoch"]
+            < result["network_params"]["gloas_fork_epoch"]
+        ):
+            fail(
+                "heze_fork_epoch ({0}) requires gloas_fork_epoch ({1}) to be scheduled at or before Heze.".format(
+                    result["network_params"]["heze_fork_epoch"],
+                    result["network_params"]["gloas_fork_epoch"],
                 )
-                break
+            )
+    elif result["network_params"]["frames_enabled"]:
+        fail(
+            "frames_enabled is true, but heze_fork_epoch is not scheduled ({0}). frames_enabled disables CL Heze while EL activates bogota at heze_fork_epoch, so schedule heze_fork_epoch or set frames_enabled: false.".format(
+                constants.FAR_FUTURE_EPOCH
+            )
+        )
 
     return struct(
         participants=[
@@ -931,7 +922,6 @@ def input_parser(plan, input_args):
             fulu_fork_epoch=result["network_params"]["fulu_fork_epoch"],
             gloas_fork_epoch=result["network_params"]["gloas_fork_epoch"],
             heze_fork_epoch=result["network_params"]["heze_fork_epoch"],
-            eip8483_fork_epoch=result["network_params"]["eip8483_fork_epoch"],
             frames_enabled=result["network_params"]["frames_enabled"],
             network=result["network_params"]["network"],
             min_validator_withdrawability_delay=result["network_params"][
@@ -961,8 +951,6 @@ def input_parser(plan, input_args):
             payload_attestation_due_bps=result["network_params"][
                 "payload_attestation_due_bps"
             ],
-            view_freeze_cutoff_bps=result["network_params"]["view_freeze_cutoff_bps"],
-            inclusion_list_due_bps=result["network_params"]["inclusion_list_due_bps"],
             network_sync_base_url=result["network_params"]["network_sync_base_url"],
             force_snapshot_sync=result["network_params"]["force_snapshot_sync"],
             shadowfork_block_height=result["network_params"]["shadowfork_block_height"],
@@ -1893,8 +1881,6 @@ def default_network_params():
         "contribution_due_bps_gloas": 5000,
         "payload_due_bps": 5000,
         "payload_attestation_due_bps": 7500,
-        "view_freeze_cutoff_bps": 7500,
-        "inclusion_list_due_bps": 7500,
         "altair_fork_epoch": 0,
         "bellatrix_fork_epoch": 0,
         "capella_fork_epoch": 0,
@@ -1903,7 +1889,6 @@ def default_network_params():
         "fulu_fork_epoch": 0,
         "gloas_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "heze_fork_epoch": constants.FAR_FUTURE_EPOCH,
-        "eip8483_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "frames_enabled": False,
         "network_sync_base_url": "https://snapshots.ethpandaops.io/",
         "force_snapshot_sync": False,
@@ -1984,8 +1969,6 @@ def default_minimal_network_params():
         "contribution_due_bps_gloas": 5000,
         "payload_due_bps": 5000,
         "payload_attestation_due_bps": 7500,
-        "view_freeze_cutoff_bps": 7500,
-        "inclusion_list_due_bps": 7500,
         "altair_fork_epoch": 0,
         "bellatrix_fork_epoch": 0,
         "capella_fork_epoch": 0,
@@ -1994,7 +1977,6 @@ def default_minimal_network_params():
         "fulu_fork_epoch": 0,
         "gloas_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "heze_fork_epoch": constants.FAR_FUTURE_EPOCH,
-        "eip8483_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "frames_enabled": False,
         "network_sync_base_url": "https://snapshots.ethpandaops.io/",
         "force_snapshot_sync": False,
