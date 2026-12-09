@@ -21,7 +21,6 @@ def generate_el_cl_genesis_data(
     network_params,
     total_num_validator_keys_to_preregister,
     latest_block,
-    frames_enabled=False,
     global_tolerations=[],
     global_node_selectors={},
 ):
@@ -38,7 +37,6 @@ def generate_el_cl_genesis_data(
         shadowfork_file,
         network_params,
         genesis_generator_params.extra_env,
-        frames_enabled,
     )
     genesis_generation_template = shared_utils.new_template_and_data(
         genesis_generation_config_yml_template, template_data
@@ -135,7 +133,6 @@ def new_env_file_for_el_cl_genesis_data(
     shadowfork_file,
     network_params,
     extra_env,
-    frames_enabled=False,
 ):
     extra_env_safe = {}
     for k, v in extra_env.items():
@@ -169,7 +166,7 @@ def new_env_file_for_el_cl_genesis_data(
         "GloasForkEpoch": "{0}".format(network_params.gloas_fork_epoch),
         "HezeForkEpoch": "{0}".format(network_params.heze_fork_epoch),
         "Eip8483ForkEpoch": "{0}".format(network_params.eip8483_fork_epoch),
-        "FramesEnabled": "true" if frames_enabled else "false",
+        "FramesEnabled": "true" if network_params.frames_enabled else "false",
         "GenesisForkVersion": constants.GENESIS_FORK_VERSION,
         "AltairForkVersion": constants.ALTAIR_FORK_VERSION,
         "BellatrixForkVersion": constants.BELLATRIX_FORK_VERSION,
@@ -185,13 +182,11 @@ def new_env_file_for_el_cl_genesis_data(
         "MinValidatorWithdrawabilityDelay": network_params.min_validator_withdrawability_delay,
         "MinBuilderWithdrawabilityDelay": network_params.min_builder_withdrawability_delay,
         "DeployEip8282Contracts": network_params.deploy_eip8282_contracts,
-        "DeployEip8483Contracts": "true"
-        if network_params.deploy_eip8483_contracts
+        "DeployEip8483Contracts": network_params.deploy_eip8483_contracts
         and (
             network_params.heze_fork_epoch != constants.FAR_FUTURE_EPOCH
             or network_params.eip8483_fork_epoch != constants.FAR_FUTURE_EPOCH
-        )
-        else "false",
+        ),
         "ShardCommitteePeriod": network_params.shard_committee_period,
         "AttestationDueBpsGloas": network_params.attestation_due_bps_gloas,
         "AggregateDueBpsGloas": network_params.aggregate_due_bps_gloas,

@@ -774,9 +774,13 @@ def input_parser(plan, input_args):
 
     # Legacy EL-only bogota/frames toggle: unless frames_enabled is set
     # explicitly, auto-enable FRAMES_ENABLED=true (disabling CL Heze while EL
-    # still activates bogota) when any participant image matches "frame" or "bogota".
+    # still activates bogota) when Heze is scheduled and any participant image
+    # matches "frame" or "bogota".
     user_network_params = input_args.get("network_params") or {}
-    if "frames_enabled" not in user_network_params:
+    if (
+        "frames_enabled" not in user_network_params
+        and result["network_params"]["heze_fork_epoch"] != constants.FAR_FUTURE_EPOCH
+    ):
         matched_image = ""
         for participant in result["participants"]:
             for image in (

@@ -775,12 +775,11 @@ network_params:
   # Defaults to 7500 basis points (75% of slot duration)
   payload_attestation_due_bps: 7500
 
-  # EIP-7805 timing parameters
-  # View freeze cutoff timing
+  # View freeze cutoff timing (legacy, unused by current consensus-specs)
   # Defaults to 7500 basis points (75% of slot duration)
   view_freeze_cutoff_bps: 7500
 
-  # Inclusion list due timing
+  # EIP-7805 inclusion list due timing
   # Defaults to 7500 basis points (75% of slot duration)
   inclusion_list_due_bps: 7500
 
@@ -968,8 +967,8 @@ network_params:
   # Legacy EL-only bogota/frames toggle: disables the Heze fork on the CL side
   # (HEZE_FORK_EPOCH pinned to max uint64 in the CL config) while the EL still
   # activates bogota at heze_fork_epoch.
-  # Auto-enabled when any participant image contains "frame" or "bogota",
-  # unless frames_enabled is explicitly set to false.
+  # Auto-enabled when heze_fork_epoch is scheduled and any participant image
+  # contains "frame" or "bogota", unless frames_enabled is set explicitly.
   # Defaults to false
   frames_enabled: false
 
