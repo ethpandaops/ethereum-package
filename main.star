@@ -58,6 +58,7 @@ get_prefunded_accounts = import_module(
 spamoor = import_module("./src/spamoor/spamoor.star")
 disruptoor = import_module("./src/disruptoor/disruptoor_launcher.star")
 slashoor = import_module("./src/slashoor/slashoor_launcher.star")
+xatu_launcher = import_module("./src/xatu/xatu_launcher.star")
 zkboost = import_module("./src/zkboost/zkboost_launcher.star")
 trueblocks = import_module("./src/trueblocks/trueblocks_launcher.star")
 
@@ -522,6 +523,28 @@ def run(plan, args={}):
             args_with_right_defaults.mev_params,
             enumerate(args_with_right_defaults.participants),
             global_node_selectors,
+        )
+
+    xatu = None
+    if "xatu" in args_with_right_defaults.additional_services:
+        plan.print("Launching xatu")
+        xatu = xatu_launcher.launch(
+            plan,
+            args_with_right_defaults.xatu_params,
+            network_params,
+            persistent,
+            global_node_selectors,
+            global_tolerations,
+            args_with_right_defaults.port_publisher,
+            [
+                service
+                for service in args_with_right_defaults.additional_services
+                if service
+                not in ["bootnodoor", "broadcaster", constants.BUILDOOR_SERVICE_NAME]
+            ].index("xatu"),
+        )
+        prometheus_additional_metrics_jobs.append(
+            xatu_launcher.get_metrics_job(xatu_launcher.SERVER_SERVICE_NAME)
         )
 
     plan.print(
@@ -1028,6 +1051,22 @@ def run(plan, args={}):
 
         return output
 
+    xatu_collector = None
+    if xatu != None:
+        xatu_collector = xatu_launcher.get_collector_config(
+            xatu,
+            args_with_right_defaults.xatu_params,
+            network_params,
+            network_id,
+            all_participants,
+            mev_endpoints,
+            mev_endpoint_names,
+        )
+    if xatu_collector != None:
+        prometheus_additional_metrics_jobs.append(
+            xatu_launcher.get_metrics_job(xatu_launcher.COLLECTOR_SERVICE_NAME)
+        )
+
     launch_prometheus_grafana = False
     for index, additional_service in enumerate(
         args_with_right_defaults.additional_services
@@ -1274,6 +1313,7 @@ def run(plan, args={}):
                 tempo_query_url,
                 otel_clickhouse_host,
                 otel_clickhouse_port,
+                xatu,
             )
             plan.print("Successfully launched grafana")
         elif additional_service == "tempo":
@@ -1425,6 +1465,15 @@ def run(plan, args={}):
             # Engine OTel reachability is enforced earlier via detect_engine_otel_endpoints();
             # if discovery succeeded, the per-client OTLP env vars are already wired.
             plan.print("OTel tracing wired to engine collector")
+        elif additional_service == "xatu":
+            if xatu_collector != None:
+                plan.print("Launching xatu collector")
+                xatu_launcher.launch_collector(
+                    plan,
+                    xatu_collector,
+                    global_node_selectors,
+                    global_tolerations,
+                )
         else:
             fail("Invalid additional service %s" % (additional_service))
     if launch_prometheus_grafana:
@@ -1458,6 +1507,7 @@ def run(plan, args={}):
             tempo_query_url,
             otel_clickhouse_host,
             otel_clickhouse_port,
+            xatu,
         )
         plan.print("Successfully launched grafana")
 

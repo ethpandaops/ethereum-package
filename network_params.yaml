@@ -249,8 +249,8 @@ bootnodoor_params:
   extra_args: []
 xatu_sentry_enabled: false
 xatu_sentry_params:
-  xatu_sentry_image: ethpandaops/xatu-sentry
-  xatu_server_addr: localhost:8000
+  xatu_sentry_image: ethpandaops/xatu:latest
+  xatu_server_addr: localhost:8080
   xatu_server_tls: false
   xatu_server_headers: {}
   beacon_subscriptions:
@@ -265,6 +265,15 @@ xatu_sentry_params:
     - contribution_and_proof
     - blob_sidecar
     - data_column_sidecar
+xatu_params:
+  image: ethpandaops/xatu:latest
+  clickhouse_image: clickhouse/clickhouse-server:26.3
+  cannon_enabled: true
+  cannon_el_enabled: true
+  cannon_el_image: ethpandaops/xatu:cryo-latest
+  mimicry_enabled: true
+  discovery_enabled: true
+  relay_monitor_enabled: true
 nginx_port: 9090
 global_tolerations: []
 global_node_selectors: {}
