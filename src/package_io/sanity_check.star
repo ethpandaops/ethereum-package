@@ -254,6 +254,7 @@ SUBCATEGORY_PARAMS = {
         "heze_fork_epoch",
         "eip8483_fork_epoch",
         "frames_enabled",
+        "focil_with_frames",
         "network_sync_base_url",
         "force_snapshot_sync",
         "shadowfork_block_height",
