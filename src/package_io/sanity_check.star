@@ -394,6 +394,16 @@ SUBCATEGORY_PARAMS = {
         "xatu_server_headers",
         "beacon_subscriptions",
     ],
+    "xatu_params": [
+        "image",
+        "clickhouse_image",
+        "cannon_enabled",
+        "cannon_el_enabled",
+        "cannon_el_image",
+        "mimicry_enabled",
+        "discovery_enabled",
+        "relay_monitor_enabled",
+    ],
     "snooper_params": [
         "enabled",
         "image",
@@ -457,6 +467,14 @@ SUBCATEGORY_PARAMS = {
         "image",
         "extra_env",
     ],
+    "state_actor_params": [
+        "enabled",
+        "images",
+        "target_size",
+        "spec",
+        "seed",
+        "extra_args",
+    ],
     "bootnodoor_params": [
         "image",
         "min_cpu",
@@ -519,6 +537,7 @@ ADDITIONAL_SERVICES_PARAMS = [
     "trueblocks",
     "otel",
     "buildoor",
+    "xatu",
 ]
 
 ADDITIONAL_CATEGORY_PARAMS = {

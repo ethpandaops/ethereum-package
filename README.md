@@ -649,7 +649,8 @@ participants:
     ethereum_metrics_exporter_enabled: null
 
     # Enables Xatu Sentry for this participant. Can be set globally.
-    # Defaults to null and then set to global xatu_sentry_enabled (false)
+    # Defaults to null and then set to global xatu_sentry_enabled (false),
+    # or to true when the xatu additional service is enabled
     xatu_sentry_enabled: null
 
     # Prometheus additional configuration for a given participant prometheus target.
@@ -1148,6 +1149,7 @@ additional_services:
   - tracoor
   - trueblocks
   - tx_fuzz
+  - xatu
 
 # Configuration place for blockscout explorer - https://github.com/blockscout/blockscout
 blockscout_params:
@@ -1699,6 +1701,7 @@ xatu_sentry_params:
   # The image to use for Xatu Sentry
   xatu_sentry_image: ethpandaops/xatu:latest
   # GRPC Endpoint of Xatu Server to send events to
+  # Defaults to the in-enclave xatu-server:8080 when the xatu additional service is enabled
   xatu_server_addr: localhost:8080
   # Enables TLS to Xatu Server
   xatu_server_tls: false
@@ -1717,6 +1720,42 @@ xatu_sentry_params:
     - contribution_and_proof
     - blob_sidecar
     - data_column_sidecar
+
+# Xatu params, used by the xatu additional service.
+# It runs a single-node ClickHouse (xatu-clickhouse) with the same schema as the
+# production Xatu clusters, a Xatu server (xatu-server) that every participant's
+# Xatu Sentry sends to, and a Xatu collector (xatu-collector) that runs a cannon
+# on the first participant, mimicry against every execution client, discovery
+# seeded with every participant's ENR, and a relay monitor on the MEV relays.
+# Data lands in the ClickHouse database named after network_params.network
+# (`kurtosis` by default), e.g.
+#   SELECT * FROM `kurtosis`.beacon_api_eth_v1_events_head WHERE meta_network_name = 'kurtosis'
+# Xatu only decodes mainnet preset data, so the service fails to launch with
+# network_params.preset: minimal
+xatu_params:
+  # The image to use for the Xatu server and cannon
+  image: ethpandaops/xatu:latest
+  # The image to use for ClickHouse
+  clickhouse_image: clickhouse/clickhouse-server:26.3
+  # Run a Xatu cannon against the first participant's beacon node
+  cannon_enabled: true
+  # Also derive canonical_execution_* data from that participant's execution
+  # client with cryo. Which datasets run depends on the RPC namespaces the client
+  # serves: eth_* (blocks, transactions, logs, token transfers) for every client,
+  # debug_* state reads and 4byte counts on geth, reth and erigon, and trace_*
+  # (traces, contracts, native transfers, state diffs) on reth, erigon,
+  # nethermind and besu.
+  cannon_el_enabled: true
+  # The image to use for the cannon when cannon_el_enabled is set; it needs cryo
+  cannon_el_image: ethpandaops/xatu:cryo-latest
+  # Capture mempool transactions over devp2p from every execution client
+  mimicry_enabled: true
+  # Crawl the network with discv4/discv5 and record node statuses
+  discovery_enabled: true
+  # Record relay bids, delivered payloads and validator registrations when MEV
+  # relays are launched or configured (mock and buildoor serve no relay data API)
+  relay_monitor_enabled: true
+
 # Nginx params
 # Nginx public port to port forward to local machine
 # Defaults to 9090; only takes effect when the nginx additional service is enabled
@@ -1876,6 +1915,31 @@ ethereum_genesis_generator_params:
   image: ethpandaops/ethereum-genesis-generator:6.2.11
   # Pass custom environment variables to the genesis generator (e.g. MY_VAR: my_value)
   extra_env: {}
+
+# Pre-populate the EL databases with state-actor (https://github.com/ethereum/state-actor)
+# Used when enabled is true. See "Pre-populated state with state-actor" below.
+state_actor_params:
+  # Write each EL's database with state-actor before the ELs start
+  enabled: false
+  # state-actor image per EL type, merged over these defaults. Supported EL types:
+  # geth, reth, besu, nethermind, ethrex, erigon, nimbus
+  images:
+    geth: ghcr.io/ethereum/state-actor-geth:main
+    reth: ghcr.io/ethereum/state-actor-reth:main
+    besu: ghcr.io/ethereum/state-actor-besu:main
+    nethermind: ghcr.io/ethereum/state-actor-nethermind:main
+    ethrex: ghcr.io/ethereum/state-actor-ethrex:main
+    erigon: ghcr.io/ethereum/state-actor-erigon:main
+    nimbus: ghcr.io/ethereum/state-actor-nimbus:main
+  # Size budget for synthetic mainnet-shaped state, such as 10GB
+  target_size: ""
+  # Entities to add, in state-actor's --spec format, such as
+  # {entities: [{kind: eoa, address: "0x...", balance: "1000"}]}
+  spec: {}
+  # Seed for the synthetic state, a non-zero integer
+  seed: 1
+  # Extra state-actor flags, such as ["--storage-model=mainnet"]
+  extra_args: []
 
 # Configuration for public ports and NAT exit IP addresses
 port_publisher:
@@ -2371,6 +2435,51 @@ Here's a table of where the keys are used
 | 12            | l2_contracts        | ✅                |                 | Contract deployer address  |
 | 13            | spamoor             | ✅                |                 | Spams transactions         |
 | 14            | rakoon              | ✅                |                 | Protocol fuzzing           |
+
+## Pre-populated state with state-actor
+
+[state-actor](https://github.com/ethereum/state-actor) writes an EL client's database directly, so a devnet can start with gigabytes of mainnet-shaped state without importing a huge genesis `alloc`. Set `state_actor_params.enabled`, then size the state with `target_size`, add entities with `spec`, or both. With neither, the databases hold only the genesis `alloc`.
+
+```yaml
+participants:
+  - el_type: geth
+    cl_type: lighthouse
+    el_volume_size: 20000 # MB; the 3GB to 5GB defaults are too small on Kubernetes
+  - el_type: nethermind
+    cl_type: teku
+    el_volume_size: 20000
+  - el_type: besu
+    cl_type: prysm
+    el_volume_size: 20000
+network_params:
+  genesis_delay: 1800 # leave time to generate every node's database
+  gloas_fork_epoch: 2
+state_actor_params:
+  enabled: true
+  target_size: 10GB
+```
+
+The genesis fork follows `network_params`: an Amsterdam genesis when `gloas_fork_epoch` is 0, otherwise Osaka when `fulu_fork_epoch` is 0, otherwise Prague. Forks after genesis, such as Glamsterdam at `gloas_fork_epoch: 2` above, activate on schedule.
+
+How it works:
+
+1. The genesis generator writes the EL `genesis.json`. Its `alloc` (prefunded accounts, well-known and preloaded contracts) becomes state-actor spec entities, followed by the entities in `state_actor_params.spec`.
+2. state-actor computes the genesis state root once, with the network's chain ID, genesis timestamp, and gas limit. The CL genesis is built on the genesis block state-actor writes.
+3. Before the ELs start, a `state-actor-<el service>` service per node writes that node's database straight into its persistent datadir and checks that it holds the same state root. EL datadirs are always persistent with state-actor, and a restarted node keeps its database.
+4. Each EL boots from its database. The network's chain config replaces the one state-actor stored, so BPO and later forks such as Glamsterdam follow `network_params`.
+
+Supported EL clients: `geth`, `reth`, `besu`, `nethermind`, `ethrex`, `erigon`, and `nimbus`. Each needs its own `state_actor_params.images` entry. `ethereumjs` is not supported.
+
+Limitations:
+
+- Only the `kurtosis` network is supported.
+- state-actor writes a Prague, Osaka or Amsterdam genesis: `electra_fork_epoch` must be 0, and Heze must be scheduled after genesis.
+- state-actor specs cannot set storage, and state-actor writes its system contracts without storage, so all genesis storage is dropped with a warning. With the default genesis, that is the deposit contract's `zero_hashes`, the EIP-7002 and EIP-7251 excess inhibitors, and with Gloas scheduled the EIP-8282 exit contract's inhibitor. Consensus is unaffected, since deposits come from EIP-6110 requests, but the deposit contract's `get_deposit_root()` returns a wrong value.
+- The `:main` erigon writer writes Erigon's DB schema 7.1, which `erigontech/erigon:latest` cannot read yet. Until a newer erigon release, run erigon with `el_image: ethpandaops/erigon:main`, or pin `state_actor_params.images.erigon` to `ghcr.io/ethereum/state-actor-erigon:main-bb9972f`.
+- The genesis time is fixed before the databases are generated, so raise `genesis_delay` to cover generating the largest one. Every node needs disk for its own copy of the state, which takes more space than `target_size`: about 13GB for geth and 16GB for nethermind at 10GB. On Kubernetes, raise each participant's `el_volume_size` (in MB) to fit, since the default volumes are 3GB to 5GB.
+- `geth` with archive mode and `reth` without `el_storage_type: full` get a database written with `--archive`.
+- `besu` with `el_storage_type: archive` is not supported, since state-actor writes Bonsai storage.
+- `reth` derives its fork ID from the genesis hash of `genesis.json`'s `alloc`, not of its database, so it follows the chain through its CL but cannot peer with other ELs. The first participant's EL is the other ELs' bootnode, so put another EL first.
 
 ## Developing On This Package
 

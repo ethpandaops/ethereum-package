@@ -10,6 +10,9 @@ EL_CL_GENESIS_ADDITIONAL_CONTRACTS_TEMPLATE_FILEPATH = (
     + "/genesis-generation-config/el-cl/additional-contracts.json.tmpl"
 )
 
+# state-actor input and chain config scripts
+STATE_ACTOR_SCRIPTS_DIRPATH = STATIC_FILES_DIRPATH + "/state-actor"
+
 # EL Forkmon config
 FORKMON_CONFIG_TEMPLATE_FILEPATH = (
     STATIC_FILES_DIRPATH + "/forkmon-config/config.toml.tmpl"
@@ -64,6 +67,15 @@ SPAMOOR_HOSTS_TEMPLATE_FILEPATH = (
 SLASHOOR_CONFIG_DIRPATH = "/slashoor-config"
 SLASHOOR_CONFIG_TEMPLATE_FILEPATH = (
     STATIC_FILES_DIRPATH + SLASHOOR_CONFIG_DIRPATH + "/config.yaml.tmpl"
+)
+
+# xatu config
+XATU_CONFIG_DIRPATH = "/xatu-config"
+XATU_CONFIG_TEMPLATE_FILEPATH = (
+    STATIC_FILES_DIRPATH + XATU_CONFIG_DIRPATH + "/config.yaml.tmpl"
+)
+XATU_CLICKHOUSE_CONFIG_FILEPATH = (
+    STATIC_FILES_DIRPATH + XATU_CONFIG_DIRPATH + "/clickhouse.xml"
 )
 
 # xatu-sentry config
