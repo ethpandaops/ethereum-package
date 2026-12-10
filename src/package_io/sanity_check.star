@@ -457,6 +457,14 @@ SUBCATEGORY_PARAMS = {
         "image",
         "extra_env",
     ],
+    "state_actor_params": [
+        "enabled",
+        "images",
+        "target_size",
+        "spec",
+        "seed",
+        "extra_args",
+    ],
     "bootnodoor_params": [
         "image",
         "min_cpu",
