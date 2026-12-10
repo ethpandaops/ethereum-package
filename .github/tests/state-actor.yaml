@@ -11,6 +11,7 @@ participants:
   - el_type: ethrex
     cl_type: lodestar
   - el_type: erigon
+    el_image: ethpandaops/erigon:main
     cl_type: nimbus
   - el_type: nimbus
     cl_type: grandine
