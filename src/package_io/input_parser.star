@@ -101,6 +101,7 @@ ATTR_TO_BE_SKIPPED_AT_ROOT = (
     "zkboost_params",
     "buildoor_params",
     "ethereum_genesis_generator_params",
+    "state_actor_params",
     "trueblocks_params",
 )
 
@@ -236,6 +237,13 @@ def input_parser(plan, input_args):
             for sub_attr in input_args["ethereum_genesis_generator_params"]:
                 sub_value = input_args["ethereum_genesis_generator_params"][sub_attr]
                 result["ethereum_genesis_generator_params"][sub_attr] = sub_value
+        elif attr == "state_actor_params":
+            for sub_attr in input_args["state_actor_params"]:
+                sub_value = input_args["state_actor_params"][sub_attr]
+                if sub_attr == "images":
+                    result["state_actor_params"]["images"].update(sub_value)
+                else:
+                    result["state_actor_params"][sub_attr] = sub_value
         elif attr == "checkpointz_params":
             for sub_attr in input_args["checkpointz_params"]:
                 sub_value = input_args["checkpointz_params"][sub_attr]
@@ -625,6 +633,54 @@ def input_parser(plan, input_args):
                 )
             )
 
+    state_actor_params = result["state_actor_params"]
+    if not state_actor_params["enabled"] and (
+        state_actor_params["target_size"] != ""
+        or state_actor_params["spec"].get("entities")
+    ):
+        plan.print(
+            "WARNING: state_actor_params.target_size and spec are ignored, since state_actor_params.enabled is false"
+        )
+    if state_actor_params["enabled"]:
+        if result["network_params"]["network"] != constants.NETWORK_NAME.kurtosis:
+            fail("state_actor_params is only supported on the kurtosis network")
+        # Every writer must produce the same state, and state-actor seeds a 0
+        # seed from the clock
+        if type(state_actor_params["seed"]) != "int" or state_actor_params["seed"] == 0:
+            fail(
+                "state_actor_params.seed must be a non-zero integer, got: {0}".format(
+                    state_actor_params["seed"]
+                )
+            )
+        for participant in result["participants"]:
+            # CL-only participants have no EL database to write
+            if participant["el_type"] == constants.EL_TYPE.none:
+                continue
+            if participant["el_type"] not in state_actor_params["images"]:
+                fail(
+                    "state_actor_params does not support el_type {0}: state-actor writes databases for {1}".format(
+                        participant["el_type"],
+                        sorted(state_actor_params["images"].keys()),
+                    )
+                )
+            if (
+                participant["el_type"] == constants.EL_TYPE.besu
+                and participant["el_storage_type"] == "archive"
+            ):
+                fail(
+                    "state_actor_params does not support besu with el_storage_type archive: state-actor writes Bonsai, not Forest"
+                )
+        # state-actor writes a Prague, Osaka or Amsterdam genesis block; later
+        # forks are scheduled through the chain config.
+        if result["network_params"]["electra_fork_epoch"] != 0:
+            fail(
+                "state_actor_params requires electra_fork_epoch 0, since state-actor writes a Prague, Osaka or Amsterdam genesis"
+            )
+        if result["network_params"]["heze_fork_epoch"] == 0:
+            fail(
+                "state_actor_params cannot start the chain at heze_fork_epoch: state-actor writes a Prague, Osaka or Amsterdam genesis, so schedule the fork at a later epoch"
+            )
+
     if result["network_params"]["fulu_fork_epoch"] != constants.FAR_FUTURE_EPOCH:
         has_supernodes = False
         has_node_with_128_plus_validators = False
@@ -959,6 +1015,9 @@ def input_parser(plan, input_args):
             network_sync_base_url=result["network_params"]["network_sync_base_url"],
             force_snapshot_sync=result["network_params"]["force_snapshot_sync"],
             shadowfork_block_height=result["network_params"]["shadowfork_block_height"],
+            shadowfork_download_timeout=result["network_params"][
+                "shadowfork_download_timeout"
+            ],
             samples_per_slot=result["network_params"]["samples_per_slot"],
             custody_requirement=result["network_params"]["custody_requirement"],
             max_blobs_per_block_electra=result["network_params"][
@@ -1243,6 +1302,14 @@ def input_parser(plan, input_args):
         ethereum_genesis_generator_params=struct(
             image=result["ethereum_genesis_generator_params"]["image"],
             extra_env=result["ethereum_genesis_generator_params"]["extra_env"],
+        ),
+        state_actor_params=struct(
+            enabled=result["state_actor_params"]["enabled"],
+            images=result["state_actor_params"]["images"],
+            target_size=result["state_actor_params"]["target_size"],
+            spec=result["state_actor_params"]["spec"],
+            seed=result["state_actor_params"]["seed"],
+            extra_args=result["state_actor_params"]["extra_args"],
         ),
         port_publisher=struct(
             nat_exit_ip=result["port_publisher"]["nat_exit_ip"],
@@ -1856,6 +1923,7 @@ def default_input_args(input_args):
         "checkpoint_sync_enabled": checkpoint_sync_enabled,
         "checkpoint_sync_url": "",
         "ethereum_genesis_generator_params": get_default_ethereum_genesis_generator_params(),
+        "state_actor_params": get_default_state_actor_params(),
         "port_publisher": {
             "nat_exit_ip": constants.PRIVATE_IP_ADDRESS_PLACEHOLDER,
             "public_port_start": None,
@@ -1911,6 +1979,7 @@ def default_network_params():
         "network_sync_base_url": "https://snapshots.ethpandaops.io/",
         "force_snapshot_sync": False,
         "shadowfork_block_height": "latest",
+        "shadowfork_download_timeout": "72h",
         "samples_per_slot": 8,
         "custody_requirement": 4,
         "max_blobs_per_block_electra": 9,
@@ -2001,6 +2070,7 @@ def default_minimal_network_params():
         "network_sync_base_url": "https://snapshots.ethpandaops.io/",
         "force_snapshot_sync": False,
         "shadowfork_block_height": "latest",
+        "shadowfork_download_timeout": "72h",
         "samples_per_slot": 8,
         "custody_requirement": 4,
         "max_blobs_per_block_electra": 9,
@@ -2949,6 +3019,21 @@ def get_default_ethereum_genesis_generator_params():
     return {
         "image": constants.DEFAULT_ETHEREUM_GENESIS_GENERATOR_IMAGE,
         "extra_env": {},
+    }
+
+
+def get_default_state_actor_params():
+    return {
+        # Write each EL's database with state-actor
+        "enabled": False,
+        # state-actor image per EL type
+        "images": dict(constants.DEFAULT_STATE_ACTOR_IMAGES),
+        # Database size budget for synthetic state, such as "10GB"
+        "target_size": "",
+        # state-actor --spec entities, such as {"entities": [...]}
+        "spec": {},
+        "seed": 1,
+        "extra_args": [],
     }
 
 

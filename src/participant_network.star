@@ -114,6 +114,13 @@ def launch_participant_network(
             network_params,
             total_number_of_validator_keys,
             latest_block.files_artifacts[0] if latest_block != "" else "",
+            args_with_right_defaults.state_actor_params,
+            sorted(
+                {
+                    participant.el_type: True
+                    for participant in args_with_right_defaults.participants
+                }.keys()
+            ),
             frames_enabled,
             global_tolerations,
             global_node_selectors,

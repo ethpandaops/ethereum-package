@@ -10,6 +10,9 @@ EL_CL_GENESIS_ADDITIONAL_CONTRACTS_TEMPLATE_FILEPATH = (
     + "/genesis-generation-config/el-cl/additional-contracts.json.tmpl"
 )
 
+# state-actor input and chain config scripts
+STATE_ACTOR_SCRIPTS_DIRPATH = STATIC_FILES_DIRPATH + "/state-actor"
+
 # EL Forkmon config
 FORKMON_CONFIG_TEMPLATE_FILEPATH = (
     STATIC_FILES_DIRPATH + "/forkmon-config/config.toml.tmpl"

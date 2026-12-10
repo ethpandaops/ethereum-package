@@ -8,6 +8,7 @@ genesis_constants = import_module(
 el_shared = import_module("../el_shared.star")
 node_metrics = import_module("../../node_metrics_info.star")
 constants = import_module("../../package_io/constants.star")
+state_actor = import_module("../../state_actor/state_actor.star")
 
 RPC_PORT_NUM = 8545
 WS_PORT_NUM = 8546
@@ -101,6 +102,10 @@ def get_config(
     }
     used_ports = shared_utils.get_port_specs(used_port_assignments)
 
+    # A state-actor database already holds the genesis block and state, so geth
+    # boots from it instead of from genesis.json.
+    state_actor_data = launcher.el_cl_genesis_data.state_actor
+
     cmd = [
         "geth",
         "{0}".format(
@@ -113,6 +118,7 @@ def get_config(
                 constants.GENESIS_JSON_MOUNT_PATH_ON_CONTAINER
             )
             if network_params.network not in constants.PUBLIC_NETWORKS
+            and state_actor_data == None
             else ""
         ),
         "--verbosity=" + log_level,
@@ -218,6 +224,15 @@ def get_config(
             network_params.network,
             constants.EL_TYPE.geth,
         )
+
+    if state_actor_data != None:
+        state_actor_cmd = state_actor.mount_el_data(
+            files,
+            state_actor_data,
+            constants.EL_TYPE.geth,
+            EXECUTION_DATA_DIRPATH_ON_CLIENT_CONTAINER,
+        )
+        command_str = state_actor_cmd + " && " + command_str
 
     # Add extra mounts - automatically handle file uploads
     processed_mounts = shared_utils.process_extra_mounts(

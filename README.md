@@ -938,6 +938,12 @@ network_params:
   # Example: shadowfork_block_height: 340000 for hoodi
   shadowfork_block_height: "latest"
 
+  # Maximum time to download and extract each shadowfork snapshot.
+  # Increase for slower links or several participants sharing one uplink.
+  # A 1.16 TB snapshot needs at least 26 hours on a 100 Mbit/s link.
+  # Defaults to "72h"
+  shadowfork_download_timeout: "72h"
+
   # Number of DataColumn random samples a node queries per slot
   samples_per_slot: 8
 
@@ -1910,6 +1916,31 @@ ethereum_genesis_generator_params:
   # Pass custom environment variables to the genesis generator (e.g. MY_VAR: my_value)
   extra_env: {}
 
+# Pre-populate the EL databases with state-actor (https://github.com/ethereum/state-actor)
+# Used when enabled is true. See "Pre-populated state with state-actor" below.
+state_actor_params:
+  # Write each EL's database with state-actor before the ELs start
+  enabled: false
+  # state-actor image per EL type, merged over these defaults. Supported EL types:
+  # geth, reth, besu, nethermind, ethrex, erigon, nimbus
+  images:
+    geth: ghcr.io/ethereum/state-actor-geth:main
+    reth: ghcr.io/ethereum/state-actor-reth:main
+    besu: ghcr.io/ethereum/state-actor-besu:main
+    nethermind: ghcr.io/ethereum/state-actor-nethermind:main
+    ethrex: ghcr.io/ethereum/state-actor-ethrex:main
+    erigon: ghcr.io/ethereum/state-actor-erigon:main
+    nimbus: ghcr.io/ethereum/state-actor-nimbus:main
+  # Size budget for synthetic mainnet-shaped state, such as 10GB
+  target_size: ""
+  # Entities to add, in state-actor's --spec format, such as
+  # {entities: [{kind: eoa, address: "0x...", balance: "1000"}]}
+  spec: {}
+  # Seed for the synthetic state, a non-zero integer
+  seed: 1
+  # Extra state-actor flags, such as ["--storage-model=mainnet"]
+  extra_args: []
+
 # Configuration for public ports and NAT exit IP addresses
 port_publisher:
   # Global NAT exit IP address for all services (optional)
@@ -2404,6 +2435,51 @@ Here's a table of where the keys are used
 | 12            | l2_contracts        | ✅                |                 | Contract deployer address  |
 | 13            | spamoor             | ✅                |                 | Spams transactions         |
 | 14            | rakoon              | ✅                |                 | Protocol fuzzing           |
+
+## Pre-populated state with state-actor
+
+[state-actor](https://github.com/ethereum/state-actor) writes an EL client's database directly, so a devnet can start with gigabytes of mainnet-shaped state without importing a huge genesis `alloc`. Set `state_actor_params.enabled`, then size the state with `target_size`, add entities with `spec`, or both. With neither, the databases hold only the genesis `alloc`.
+
+```yaml
+participants:
+  - el_type: geth
+    cl_type: lighthouse
+    el_volume_size: 20000 # MB; the 3GB to 5GB defaults are too small on Kubernetes
+  - el_type: nethermind
+    cl_type: teku
+    el_volume_size: 20000
+  - el_type: besu
+    cl_type: prysm
+    el_volume_size: 20000
+network_params:
+  genesis_delay: 1800 # leave time to generate every node's database
+  gloas_fork_epoch: 2
+state_actor_params:
+  enabled: true
+  target_size: 10GB
+```
+
+The genesis fork follows `network_params`: an Amsterdam genesis when `gloas_fork_epoch` is 0, otherwise Osaka when `fulu_fork_epoch` is 0, otherwise Prague. Forks after genesis, such as Glamsterdam at `gloas_fork_epoch: 2` above, activate on schedule.
+
+How it works:
+
+1. The genesis generator writes the EL `genesis.json`. Its `alloc` (prefunded accounts, well-known and preloaded contracts) becomes state-actor spec entities, followed by the entities in `state_actor_params.spec`.
+2. state-actor computes the genesis state root once, with the network's chain ID, genesis timestamp, and gas limit. The CL genesis is built on the genesis block state-actor writes.
+3. Before the ELs start, a `state-actor-<el service>` service per node writes that node's database straight into its persistent datadir and checks that it holds the same state root. EL datadirs are always persistent with state-actor, and a restarted node keeps its database.
+4. Each EL boots from its database. The network's chain config replaces the one state-actor stored, so BPO and later forks such as Glamsterdam follow `network_params`.
+
+Supported EL clients: `geth`, `reth`, `besu`, `nethermind`, `ethrex`, `erigon`, and `nimbus`. Each needs its own `state_actor_params.images` entry. `ethereumjs` is not supported.
+
+Limitations:
+
+- Only the `kurtosis` network is supported.
+- state-actor writes a Prague, Osaka or Amsterdam genesis: `electra_fork_epoch` must be 0, and Heze must be scheduled after genesis.
+- state-actor specs cannot set storage, and state-actor writes its system contracts without storage, so all genesis storage is dropped with a warning. With the default genesis, that is the deposit contract's `zero_hashes`, the EIP-7002 and EIP-7251 excess inhibitors, and with Gloas scheduled the EIP-8282 exit contract's inhibitor. Consensus is unaffected, since deposits come from EIP-6110 requests, but the deposit contract's `get_deposit_root()` returns a wrong value.
+- The `:main` erigon writer writes Erigon's DB schema 7.1, which `erigontech/erigon:latest` cannot read yet. Until a newer erigon release, run erigon with `el_image: ethpandaops/erigon:main`, or pin `state_actor_params.images.erigon` to `ghcr.io/ethereum/state-actor-erigon:main-bb9972f`.
+- The genesis time is fixed before the databases are generated, so raise `genesis_delay` to cover generating the largest one. Every node needs disk for its own copy of the state, which takes more space than `target_size`: about 13GB for geth and 16GB for nethermind at 10GB. On Kubernetes, raise each participant's `el_volume_size` (in MB) to fit, since the default volumes are 3GB to 5GB.
+- `geth` with archive mode and `reth` without `el_storage_type: full` get a database written with `--archive`.
+- `besu` with `el_storage_type: archive` is not supported, since state-actor writes Bonsai storage.
+- `reth` derives its fork ID from the genesis hash of `genesis.json`'s `alloc`, not of its database, so it follows the chain through its CL but cannot peer with other ELs. The first participant's EL is the other ELs' bootnode, so put another EL first.
 
 ## Developing On This Package
 
