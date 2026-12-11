@@ -776,15 +776,6 @@ network_params:
   # Defaults to 7500 basis points (75% of slot duration)
   payload_attestation_due_bps: 7500
 
-  # Heze timing parameters
-  # View freeze cutoff timing
-  # Defaults to 7500 basis points (75% of slot duration)
-  view_freeze_cutoff_bps: 7500
-
-  # Inclusion list due timing
-  # Defaults to 7500 basis points (75% of slot duration)
-  inclusion_list_due_bps: 7500
-
   # Maximum request blocks for Deneb fork
   # Defaults to 128
   max_request_blocks_deneb: 128
@@ -881,8 +872,8 @@ network_params:
   deploy_eip8282_contracts: true
 
   # Whether to include the EIP-8483 validator and builder PQ registration
-  # predeploys in genesis when eip8483_fork_epoch is scheduled (requires
-  # ethereum-genesis-generator >= 6.2.11)
+  # predeploys in genesis on non-shadowfork networks when heze_fork_epoch is
+  # scheduled and frames_enabled is false (requires ethereum-genesis-generator >= 6.2.11)
   # Defaults to true
   deploy_eip8483_contracts: true
 
@@ -919,6 +910,16 @@ network_params:
   # Gloas fork epoch
   # Defaults to 18446744073709551615
   gloas_fork_epoch: 18446744073709551615
+
+  # Heze fork epoch
+  # Defaults to 18446744073709551615
+  heze_fork_epoch: 18446744073709551615
+
+  # Legacy EL-only bogota/frames toggle: disables the Heze fork on the CL side
+  # (HEZE_FORK_EPOCH pinned to max uint64 in the CL config) while the EL still
+  # activates bogota at heze_fork_epoch.
+  # Defaults to false
+  frames_enabled: false
 
   # Network sync base url for syncing public networks from a custom snapshot (mostly useful for shadowforks)
   # Defaults to "https://snapshots.ethpandaops.io/"
@@ -957,22 +958,6 @@ network_params:
   target_blobs_per_block_electra: 6
   # Base fee update fraction for Electra fork (default 5007716)
   base_fee_update_fraction_electra: 5007716
-
-  # Heze fork epoch
-  # Defaults to 18446744073709551615
-  heze_fork_epoch: 18446744073709551615
-
-  # EIP-8483 fork epoch
-  # Defaults to 18446744073709551615
-  eip8483_fork_epoch: 18446744073709551615
-
-  # Temporary hack while FOCIL is kept separate from frames: disables the Heze
-  # fork on the CL side (HEZE_FORK_EPOCH pinned to max uint64 in the CL config)
-  # while the EL still activates bogota at heze_fork_epoch.
-  # Also auto-enabled when any participant image contains "frame" or "bogota".
-  # Defaults to false
-  frames_enabled: false
-
 
   # Preset for the network
   # Default: "mainnet"
@@ -1912,7 +1897,7 @@ slashoor_params:
 # Ethereum genesis generator params
 ethereum_genesis_generator_params:
   # The image to use for ethereum genesis generator
-  image: ethpandaops/ethereum-genesis-generator:6.2.11
+  image: ethpandaops/ethereum-genesis-generator:6.2.13
   # Pass custom environment variables to the genesis generator (e.g. MY_VAR: my_value)
   extra_env: {}
 

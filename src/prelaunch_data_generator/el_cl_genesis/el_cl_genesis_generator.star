@@ -24,7 +24,6 @@ def generate_el_cl_genesis_data(
     latest_block,
     state_actor_params,
     el_types,
-    frames_enabled=False,
     global_tolerations=[],
     global_node_selectors={},
 ):
@@ -42,7 +41,6 @@ def generate_el_cl_genesis_data(
         shadowfork_file,
         network_params,
         genesis_generator_params.extra_env,
-        frames_enabled,
         # The CL genesis builds on the genesis block state-actor wrote, which
         # the generator takes the same way as a shadowfork's base block.
         state_actor.GENESIS_BLOCK_FILEPATH if use_state_actor else "",
@@ -175,7 +173,6 @@ def new_env_file_for_el_cl_genesis_data(
     shadowfork_file,
     network_params,
     extra_env,
-    frames_enabled=False,
     el_genesis_block_file="",
 ):
     extra_env_safe = {}
@@ -209,8 +206,7 @@ def new_env_file_for_el_cl_genesis_data(
         "FuluForkEpoch": "{0}".format(network_params.fulu_fork_epoch),
         "GloasForkEpoch": "{0}".format(network_params.gloas_fork_epoch),
         "HezeForkEpoch": "{0}".format(network_params.heze_fork_epoch),
-        "Eip8483ForkEpoch": "{0}".format(network_params.eip8483_fork_epoch),
-        "FramesEnabled": "true" if frames_enabled else "false",
+        "FramesEnabled": "true" if network_params.frames_enabled else "false",
         "GenesisForkVersion": constants.GENESIS_FORK_VERSION,
         "AltairForkVersion": constants.ALTAIR_FORK_VERSION,
         "BellatrixForkVersion": constants.BELLATRIX_FORK_VERSION,
@@ -220,16 +216,14 @@ def new_env_file_for_el_cl_genesis_data(
         "FuluForkVersion": constants.FULU_FORK_VERSION,
         "GloasForkVersion": constants.GLOAS_FORK_VERSION,
         "HezeForkVersion": constants.HEZE_FORK_VERSION,
-        "Eip8483ForkVersion": constants.EIP8483_FORK_VERSION,
         "ShadowForkFile": shadowfork_file or el_genesis_block_file,
         "AdditionalValidatorMnemonics": get_additional_mnemonics_json(network_params),
         "MinValidatorWithdrawabilityDelay": network_params.min_validator_withdrawability_delay,
         "MinBuilderWithdrawabilityDelay": network_params.min_builder_withdrawability_delay,
         "DeployEip8282Contracts": network_params.deploy_eip8282_contracts,
-        "DeployEip8483Contracts": "true"
-        if network_params.deploy_eip8483_contracts
-        and network_params.eip8483_fork_epoch != constants.FAR_FUTURE_EPOCH
-        else "false",
+        "DeployEip8483Contracts": network_params.deploy_eip8483_contracts
+        and network_params.heze_fork_epoch != constants.FAR_FUTURE_EPOCH
+        and not network_params.frames_enabled,
         "ShardCommitteePeriod": network_params.shard_committee_period,
         "AttestationDueBpsGloas": network_params.attestation_due_bps_gloas,
         "AggregateDueBpsGloas": network_params.aggregate_due_bps_gloas,
@@ -237,8 +231,6 @@ def new_env_file_for_el_cl_genesis_data(
         "ContributionDueBpsGloas": network_params.contribution_due_bps_gloas,
         "PayloadDueBps": network_params.payload_due_bps,
         "PayloadAttestationDueBps": network_params.payload_attestation_due_bps,
-        "ViewFreezeCutoffBps": network_params.view_freeze_cutoff_bps,
-        "InclusionListDueBps": network_params.inclusion_list_due_bps,
         "SamplesPerSlot": network_params.samples_per_slot,
         "CustodyRequirement": network_params.custody_requirement,
         "MaxBlobsPerBlockElectra": network_params.max_blobs_per_block_electra,
