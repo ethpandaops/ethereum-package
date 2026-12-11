@@ -15,6 +15,7 @@ DEFAULT_EL_IMAGES = {
     "ethereumjs": "ethpandaops/ethereumjs:master",
     "nimbus": "statusim/nimbus-eth1:master",
     "ethrex": "ethpandaops/ethrex:main",
+    "xone": "docker.io/xonesh/xone@sha256:ee8354a837a837702cb6f9fdd8792ff96e80cd914f517b6aea6d9580453f38d5",
 }
 
 DEFAULT_CL_IMAGES = {
@@ -444,7 +445,7 @@ def input_parser(plan, input_args):
 
     # Check for shadowfork + archive mode and unsupported client + archive mode combinations
     is_shadowfork = "shadowfork" in result["network_params"]["network"]
-    unsupported_archive_clients = ["ethrex", "ethereumjs", "nimbus"]
+    unsupported_archive_clients = ["ethrex", "ethereumjs", "nimbus", "xone"]
 
     for idx, participant in enumerate(result["participants"]):
         el_type = participant["el_type"]
