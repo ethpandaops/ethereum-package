@@ -117,7 +117,7 @@ DEFAULT_ASSERTOOR_IMAGE = "ethpandaops/assertoor:master"
 DEFAULT_SNOOPER_IMAGE = "ethpandaops/rpc-snooper:latest"
 DEFAULT_BOOTNODOOR_IMAGE = "ethpandaops/bootnodoor:latest"
 DEFAULT_ETHEREUM_GENESIS_GENERATOR_IMAGE = (
-    "ethpandaops/ethereum-genesis-generator:6.2.12"
+    "ethpandaops/ethereum-genesis-generator:6.2.13"
 )
 DEFAULT_STATE_ACTOR_IMAGES = {
     el_type: "ghcr.io/ethereum/state-actor-{0}:main".format(el_type)
