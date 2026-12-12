@@ -24,6 +24,7 @@ launch_remote_enclave = import_module("./network_launcher/remote_enclave.star")
 el_client_launcher = import_module("./el/el_launcher.star")
 cl_client_launcher = import_module("./cl/cl_launcher.star")
 vc = import_module("./vc/vc_launcher.star")
+fast_forward = import_module("./fast_forward/fast_forward.star")
 vc_shared = import_module("./vc/vc_shared.star")
 vc_context_l = import_module("./vc/vc_context.star")
 node_metrics = import_module("./node_metrics_info.star")
@@ -236,6 +237,18 @@ def launch_participant_network(
         otel_otlp_grpc_url,
     )
 
+    if args_with_right_defaults.fast_forward.history == "checkpoint":
+        fast_forward.generate_checkpoint(
+            plan,
+            args_with_right_defaults.fast_forward,
+            network_params,
+            el_cl_data,
+            jwt_file,
+            all_el_contexts,
+            args_with_right_defaults.participants,
+            total_number_of_validator_keys,
+        )
+
     # Launch all consensus layer clients
     prysm_password_relative_filepath = (
         validator_data.prysm_password_relative_filepath
@@ -361,6 +374,14 @@ def launch_participant_network(
     current_vc_index = 0
     if not args_with_right_defaults.participants:
         fail("No participants configured")
+
+    ff_handover = None
+    if args_with_right_defaults.fast_forward.enabled:
+        ff_handover = fast_forward.new_handover(
+            plan,
+            args_with_right_defaults.fast_forward,
+            args_with_right_defaults.participants,
+        )
 
     vc_service_configs = {}
     vc_service_info = {}
@@ -596,6 +617,9 @@ def launch_participant_network(
             tempo_otlp_grpc_url=tempo_otlp_grpc_url,
             otel_otlp_grpc_url=otel_otlp_grpc_url,
             vc_binary_artifact=vc_binary_artifact,
+            ff_handover=fast_forward.handover_for(
+                ff_handover, participant, cl_context.beacon_http_url
+            ),
         )
         if vc_service_config == None:
             continue
@@ -608,10 +632,37 @@ def launch_participant_network(
         }
         current_vc_index += 1
 
+    if ff_handover != None:
+        fast_forward.launch(
+            plan,
+            args_with_right_defaults.fast_forward,
+            ff_handover,
+            network_params,
+            el_cl_data,
+            jwt_file,
+            all_el_contexts,
+            all_cl_contexts,
+            args_with_right_defaults.participants,
+            total_number_of_validator_keys,
+            struct(
+                params=args_with_right_defaults.disruptoor_params,
+                global_node_selectors=global_node_selectors,
+                global_tolerations=global_tolerations,
+                port_publisher=args_with_right_defaults.port_publisher,
+                index=args_with_right_defaults.additional_services.index("disruptoor")
+                if "disruptoor" in args_with_right_defaults.additional_services
+                else 0,
+                docker_cache_params=args_with_right_defaults.docker_cache_params,
+            ),
+        )
+
     # add vc's in parallel to speed package execution
     vc_services = shared_utils.add_services_with_force_restart(
         plan, vc_service_configs, vc_service_info, "vc_force_restart"
     )
+
+    if ff_handover != None:
+        fast_forward.confirm_delivered(plan)
 
     # Create VC contexts ordered by participant index
     vc_contexts_temp = {}
