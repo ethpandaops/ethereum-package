@@ -1,0 +1,16 @@
+participants:
+  - el_type: geth
+    el_image: ethpandaops/geth:hegota-devnet-0
+    cl_type: lighthouse
+    cl_image: ethpandaops/lighthouse:hegota-devnet-0
+  - el_type: reth
+    el_image: ethpandaops/reth:hegota-devnet-0
+    cl_type: teku
+    cl_image: ethpandaops/teku:hegota-devnet-0
+network_params:
+  preset: minimal
+  gloas_fork_epoch: 0
+  heze_fork_epoch: 2
+additional_services:
+  - spamoor
+  - dora

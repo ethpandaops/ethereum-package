@@ -861,6 +861,11 @@ def input_parser(plan, input_args):
                     result["network_params"]["gloas_fork_epoch"],
                 )
             )
+        user_spamoor_params = input_args.get("spamoor_params", {})
+        if "spammers" not in user_spamoor_params:
+            result["spamoor_params"]["spammers"] = get_default_heze_spammers()
+        if "start_chainload" not in user_spamoor_params:
+            result["spamoor_params"]["start_chainload"] = False
     elif result["network_params"]["frames_enabled"]:
         fail(
             "frames_enabled is true, but heze_fork_epoch is not scheduled ({0}). frames_enabled disables CL Heze while EL activates bogota at heze_fork_epoch, so schedule heze_fork_epoch or set frames_enabled: false.".format(
@@ -2509,6 +2514,29 @@ def get_default_spamoor_params():
             },
         ],
     }
+
+
+def get_default_heze_spammers():
+    return [
+        {
+            "name": "Frame Transaction Spammer (Kurtosis Package)",
+            "description": "10 EIP-8141 frame transactions per slot once Heze is active",
+            "scenario": "frametx",
+            "config": {
+                "throughput": 10,
+                "base_fee": 20,
+            },
+        },
+        {
+            "name": "leanSPHINCS Frame Transaction Spammer (Kurtosis Package)",
+            "description": "5 EIP-8141 frame transactions per slot from leanSPHINCS accounts once Heze is active",
+            "scenario": "frametx-lean",
+            "config": {
+                "throughput": 5,
+                "base_fee": 20,
+            },
+        },
+    ]
 
 
 def get_default_disruptoor_params():
