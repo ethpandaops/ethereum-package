@@ -1,0 +1,8 @@
+participants:
+  - el_type: geth
+    cl_type: silver
+  - el_type: geth
+    cl_type: lighthouse
+network_params:
+  preset: minimal
+global_log_level: info

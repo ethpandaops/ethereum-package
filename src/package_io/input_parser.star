@@ -39,6 +39,7 @@ DEFAULT_CL_IMAGES_MINIMAL = {
     "grandine": "ethpandaops/grandine:develop-minimal",
     "consensoor": "ethpandaops/consensoor:main",
     "caplin": "ethpandaops/caplin:main",
+    "silver": "ethpandaops/silver:main-minimal",
     "ethlambda": "ghcr.io/lambdaclass/ethlambda:unstable",
 }
 
