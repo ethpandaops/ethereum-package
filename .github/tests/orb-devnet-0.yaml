@@ -1,0 +1,21 @@
+participants:
+  - el_type: geth
+    el_image: ethpandaops/geth:hegota-devnet-0
+    cl_type: prysm
+    cl_image: ethpandaops/prysm-beacon-chain:orb-devnet-0-minimal
+    vc_image: ethpandaops/prysm-validator:orb-devnet-0-minimal
+    supernode: true
+    validator_count: 128
+    count: 2
+
+network_params:
+  preset: minimal
+  gloas_fork_epoch: 0
+  heze_fork_epoch: 0
+  pq_fork_epoch: 0
+  genesis_delay: 60
+  withdrawal_type: "0x02"
+  validator_balance_tiers: "1000-2000:1,32-100:2"
+
+additional_services:
+  - dora
