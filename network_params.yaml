@@ -276,7 +276,7 @@ keymanager_enabled: false
 checkpoint_sync_enabled: false
 checkpoint_sync_url: ""
 ethereum_genesis_generator_params:
-  image: ghcr.io/ethpandaops/ethereum-genesis-generator:bbusa-pq-orbit
+  image: ghcr.io/ethpandaops/ethereum-genesis-generator:pq-orb
   extra_env: {}
 port_publisher:
   nat_exit_ip: KURTOSIS_IP_ADDR_PLACEHOLDER

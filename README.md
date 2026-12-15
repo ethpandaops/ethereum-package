@@ -982,7 +982,7 @@ network_params:
   # keys and carry a VRF root, every duty is signed with leanXMSS and there are
   # no sync committees. frames_enabled must stay false. Only genesis
   # activation is supported, any other epoch is rejected. Dora defaults to
-  # ethpandaops/dora:bbusa-pq-orbit when this is set
+  # ethpandaops/dora:pq-orb when this is set
   # Defaults to 18446744073709551615
   pq_fork_epoch: 18446744073709551615
 
@@ -1969,7 +1969,7 @@ slashoor_params:
 # Ethereum genesis generator params
 ethereum_genesis_generator_params:
   # The image to use for ethereum genesis generator
-  image: ghcr.io/ethpandaops/ethereum-genesis-generator:bbusa-pq-orbit
+  image: ghcr.io/ethpandaops/ethereum-genesis-generator:pq-orb
   # Pass custom environment variables to the genesis generator (e.g. MY_VAR: my_value)
   extra_env: {}
 

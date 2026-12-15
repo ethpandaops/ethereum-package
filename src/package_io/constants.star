@@ -110,7 +110,7 @@ BUILDOOR_MEV_TYPE = "buildoor"
 BUILDOOR_SERVICE_NAME = "buildoor"
 BUILDOOR_API_PORT = 8080
 DEFAULT_DORA_IMAGE = "ethpandaops/dora:master"
-DEFAULT_DORA_PQ_IMAGE = "ethpandaops/dora:bbusa-pq-orbit"
+DEFAULT_DORA_PQ_IMAGE = "ethpandaops/dora:pq-orb"
 DEFAULT_NETWORK_ID = "3151908"
 DEFAULT_XMSS_KEY_COUNT = 25000
 DEFAULT_XMSS_PUBKEY_URL = "https://pq-keys.ethpandaops.io/public/v3/kurtosis/25000"
@@ -136,7 +136,7 @@ TELEMETRY_RECEIVER = struct(weaver="weaver", xatu_sentry="xatu_sentry")
 TELEMETRY_EVENTS_CL_TYPES = [CL_TYPE.lighthouse, CL_TYPE.prysm]
 TELEMETRY_EVENTS_VC_TYPES = [VC_TYPE.lighthouse]
 DEFAULT_ETHEREUM_GENESIS_GENERATOR_IMAGE = (
-    "ghcr.io/ethpandaops/ethereum-genesis-generator:bbusa-pq-orbit"
+    "ghcr.io/ethpandaops/ethereum-genesis-generator:pq-orb"
 )
 DEFAULT_YQ_IMAGE = "linuxserver/yq"
 DEFAULT_FLASHBOTS_RELAY_IMAGE = "ethpandaops/mev-boost-relay:main"
