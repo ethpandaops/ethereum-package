@@ -60,7 +60,27 @@ def get_config(
         "--disableKeystoresThreadPool",
     ]
 
-    if remote_signer_context == None:
+    is_pq = network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH
+
+    if remote_signer_context == None and is_pq:
+        cmd.extend(
+            [
+                "--pq.keystoresDir="
+                + shared_utils.path_join(
+                    constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER,
+                    node_keystore_files.teku_keys_relative_dirpath,
+                ),
+                "--pq.secretsDir="
+                + shared_utils.path_join(
+                    constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER,
+                    node_keystore_files.teku_secrets_relative_dirpath,
+                ),
+                "--pq.xmssLeaves=" + constants.DEFAULT_XMSS_LEAVES,
+                "--pq.vrfSlots=" + constants.DEFAULT_VRF_SLOTS,
+                "--pq.initLeafRecords",
+            ]
+        )
+    elif remote_signer_context == None:
         cmd.extend(
             [
                 "--keystoresDir=" + validator_keys_dirpath,
@@ -86,18 +106,6 @@ def get_config(
 
     if network_params.gas_limit > 0:
         cmd.append("--defaultGasLimit={0}".format(network_params.gas_limit))
-
-    if (
-        network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH
-        and network_params.vrf_state_url != ""
-    ):
-        cmd.append("--vrfStateUrl=" + network_params.vrf_state_url)
-
-    if (
-        network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH
-        and network_params.xmss_cache_url != ""
-    ):
-        cmd.append("--xmssCacheUrl=" + network_params.xmss_cache_url)
 
     if len(participant.vc_extra_params) > 0:
         # this is a repeated<proto type>, we convert it into Starlark
