@@ -989,16 +989,17 @@ network_params:
 
   # Base URL holding precomputed leanXMSS public keys and VRF roots for the
   # validator mnemonics, as
-  # <mnemonic fingerprint>-<network_id>-<validator|builder>.bin files with 64
-  # bytes per key index. The keys are derived from the mnemonic with ERC-8517,
+  # <mnemonic fingerprint>-<network_id>-<validator|builder>.bin files with 80
+  # bytes per key index: the 40-byte leanXMSS public key, then the 40-byte VRF
+  # root (leanVM 0.24.0-beta.1). The keys are derived from the mnemonic with ERC-8517,
   # at m/5326/3600/<network_id>/<role>/<index>, so they differ between network
   # ids. Only the needed range is fetched; keys that are missing, such
   # as those of another mnemonic or beyond the end of the file, are derived.
-  # A VRF root covers the 2^31 leaves of its tree, about an hour of CPU time
-  # per key, so more than a handful of validators need precomputed keys
+  # The default keys cover leanXMSS leaves 0:65535 and VRF slots 0:1048575;
+  # a key over another range is another key
   # Defaults to "", which on a pq network resolves to
-  # https://pq-keys.ethpandaops.io/public/v2/kurtosis/1000
-  # holding the first 1000 keys of the default mnemonic on the default
+  # https://pq-keys.ethpandaops.io/public/v3/kurtosis/25000
+  # holding the first 25000 keys of the default mnemonic on the default
   # network_id
   xmss_pubkey_url: ""
 
@@ -1006,29 +1007,27 @@ network_params:
   # Defaults to 16
   attestation_subnet_count_pq: 16
 
-  # URL of a file of precomputed VRF tree states, 1028 bytes per validator
-  # index: the VRF root, then the compact state at slot 0 (4 zero bytes and the
-  # 31 siblings of leaf 0). A validator client loads the states of its
-  # validators from it instead of hashing each tree in full, which takes
-  # minutes per validator. Passed to consensoor, grandine, lighthouse, lodestar
+  # URL of a file of precomputed VRF key caches, 41008 bytes per validator
+  # index for VRF slots 0:1048575: the 40-byte VRF root, then the cache of the
+  # VRF key as leanVM's VrfKey.CacheBytes returns it. A validator client loads
+  # the keys of its validators from it instead of hashing each VRF tree. Passed to consensoor, grandine, lighthouse, lodestar
   # and nimbus
   # Defaults to "", which on a pq network with the default mnemonic and
-  # network_id resolves to the states of its first 1000 keys at
-  # https://pq-keys.ethpandaops.io/public/v2/kurtosis/1000/04b1a557269e5e1b-3151908-validator.vrf
+  # network_id resolves to the caches of its first 25000 keys at
+  # https://pq-keys.ethpandaops.io/public/v3/kurtosis/25000/04b1a557269e5e1b-3151908-validator.vrf
   vrf_state_url: ""
 
-  # URL of a file of precomputed leanXMSS tree caches, 14696 bytes per
-  # validator index: the top tree, then the bottom trees 0 (attestations) and
-  # 24576 (slot duties), as written by cache_to_bytes of leanVM bindings
-  # 0.15.0. A validator client loads the caches of its validators from it
-  # instead of building the trees, which takes seconds per validator, with a
-  # range request for bytes i * 14696 to (i + 1) * 14696 - 1 of validator i.
+  # URL of a file of precomputed leanXMSS tree caches, 1288 bytes per
+  # validator index for leaves 0:65535, as leanVM 0.24.0-beta.1's
+  # XmssSecretKey.CacheBytes returns them. A validator client loads the caches
+  # of its validators from it instead of building the trees, with a range
+  # request for bytes i * 1288 to (i + 1) * 1288 - 1 of validator i.
   # Passed to consensoor, ethlambda, grandine, lighthouse and lodestar as
   # --xmss-cache-url (--xmssCacheUrl for lodestar) and to teku as
   # --Xvalidators-pq-xmss-cache-url. Nimbus and prysm have no such flag yet.
   # Defaults to "", which on a pq network with the default mnemonic and
-  # network_id means the caches of its first 1000 keys at
-  # https://pq-keys.ethpandaops.io/public/v2/kurtosis/1000/04b1a557269e5e1b-3151908-validator.xmss
+  # network_id means the caches of its first 25000 keys at
+  # https://pq-keys.ethpandaops.io/public/v3/kurtosis/25000/04b1a557269e5e1b-3151908-validator.xmss
   xmss_cache_url: ""
 
   # Staggered aggregation on a pq network. Aggregators stop collecting
