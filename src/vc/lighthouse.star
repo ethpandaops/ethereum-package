@@ -87,6 +87,26 @@ def get_config(
         cmd.append("--telemetry-collector-url={}".format(telemetry_url))
         cmd.append("--telemetry-service-name={}".format(service_name))
 
+    if network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH:
+        cmd = [
+            "--validators-dir=/data/lighthouse/validators"
+            if param.startswith("--validators-dir=")
+            else param
+            for param in cmd
+        ]
+        cmd.extend(
+            [
+                "--pq-keystores-dir=" + validator_keys_dirpath,
+                "--pq-secrets-dir=" + validator_secrets_dirpath,
+                "--xmss-leaves=" + constants.DEFAULT_XMSS_LEAVES,
+                "--vrf-slots=" + constants.DEFAULT_VRF_SLOTS,
+            ]
+        )
+        if network_params.xmss_cache_url != "":
+            cmd.append("--xmss-cache-url=" + network_params.xmss_cache_url)
+        if network_params.vrf_state_url != "":
+            cmd.append("--vrf-state-url=" + network_params.vrf_state_url)
+
     if len(participant.vc_extra_params):
         cmd.extend([param for param in participant.vc_extra_params])
 
