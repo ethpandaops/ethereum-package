@@ -51,14 +51,6 @@ def get_config(
         fail("silver's validator client has no keymanager API")
     if len(beacon_http_urls) != 1:
         fail("silver's validator client follows exactly one beacon node")
-    if (
-        network_params.aggregation_cutoff_bps != 4000
-        or network_params.aggregate_due_bps_pq != 6000
-        or network_params.aggregator_delay_bps != 500
-    ):
-        fail(
-            "silver's validator client times aggregates by the spec's defaults: aggregation_cutoff_bps 4000, aggregate_due_bps_pq 6000, aggregator_delay_bps 500"
-        )
 
     log_level = input_parser.get_client_log_level_or_default(
         participant.vc_log_level, global_log_level, vc_shared.VERBOSITY_LEVELS

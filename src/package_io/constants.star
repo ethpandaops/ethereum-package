@@ -110,7 +110,7 @@ BUILDOOR_MEV_TYPE = "buildoor"
 BUILDOOR_SERVICE_NAME = "buildoor"
 BUILDOOR_API_PORT = 8080
 DEFAULT_DORA_IMAGE = "ethpandaops/dora:master"
-DEFAULT_DORA_PQ_IMAGE = "ethpandaops/dora:pq"
+DEFAULT_DORA_PQ_IMAGE = "ethpandaops/dora:bbusa-pq-orbit"
 DEFAULT_NETWORK_ID = "3151908"
 DEFAULT_XMSS_KEY_COUNT = 25000
 DEFAULT_XMSS_PUBKEY_URL = "https://pq-keys.ethpandaops.io/public/v3/kurtosis/25000"
@@ -135,7 +135,9 @@ TELEMETRY_EVENT_FAMILIES = ["pq", "cl"]
 TELEMETRY_RECEIVER = struct(weaver="weaver", xatu_sentry="xatu_sentry")
 TELEMETRY_EVENTS_CL_TYPES = [CL_TYPE.lighthouse, CL_TYPE.prysm]
 TELEMETRY_EVENTS_VC_TYPES = [VC_TYPE.lighthouse]
-DEFAULT_ETHEREUM_GENESIS_GENERATOR_IMAGE = "ethpandaops/ethereum-genesis-generator:pq"
+DEFAULT_ETHEREUM_GENESIS_GENERATOR_IMAGE = (
+    "ghcr.io/ethpandaops/ethereum-genesis-generator:bbusa-pq-orbit"
+)
 DEFAULT_YQ_IMAGE = "linuxserver/yq"
 DEFAULT_FLASHBOTS_RELAY_IMAGE = "ethpandaops/mev-boost-relay:main"
 DEFAULT_FLASHBOTS_BUILDER_IMAGE = "ethpandaops/reth-rbuilder:develop"
@@ -169,7 +171,7 @@ ELECTRA_FORK_VERSION = "0x60000038"
 FULU_FORK_VERSION = "0x70000038"
 GLOAS_FORK_VERSION = "0x80000038"
 HEZE_FORK_VERSION = "0x90000038"
-PQ_FORK_VERSION = "0xe0000038"
+PQ_FORK_VERSION = "0xef000038"
 
 FAR_FUTURE_EPOCH = 18446744073709551615
 

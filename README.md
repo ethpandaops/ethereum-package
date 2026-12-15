@@ -976,14 +976,13 @@ network_params:
   # Defaults to 18446744073709551615
   heze_fork_epoch: 18446744073709551615
 
-  # Post-quantum (consensus-specs `pq` feature) fork epoch
-  # Set to 0, with fulu and gloas at 0 and heze not scheduled, to start the
-  # network on the pq fork: validators are identified by leanXMSS public keys
-  # and every duty is signed with leanXMSS. The EIP-7002, EIP-7251 and EIP-8282
-  # request contracts are replaced with inert stubs in the execution genesis,
-  # so no execution request other than a deposit can be made. Only genesis
+  # Post-quantum (consensus-specs `pq` feature, `pq-orbit` branch) fork epoch
+  # Set to 0, with fulu, gloas and heze at 0, to start the network on the pq
+  # fork, which builds on Heze: validators are identified by leanXMSS public
+  # keys and carry a VRF root, every duty is signed with leanXMSS and there are
+  # no sync committees. frames_enabled must stay false. Only genesis
   # activation is supported, any other epoch is rejected. Dora defaults to
-  # ethpandaops/dora:pq when this is set
+  # ethpandaops/dora:bbusa-pq-orbit when this is set
   # Defaults to 18446744073709551615
   pq_fork_epoch: 18446744073709551615
 
@@ -1004,8 +1003,16 @@ network_params:
   xmss_pubkey_url: ""
 
   # Number of attestation subnets on a pq network (ATTESTATION_SUBNET_COUNT_PQ)
-  # Defaults to 16
-  attestation_subnet_count_pq: 16
+  # Defaults to 1
+  attestation_subnet_count_pq: 1
+
+  # Validators in the core of the attesting set on a pq network (CORE_SIZE)
+  # Defaults to 7168
+  core_size: 7168
+
+  # Validators in the orbit of the attesting set on a pq network (ORBIT_SIZE)
+  # Defaults to 1024
+  orbit_size: 1024
 
   # URL of a file of precomputed VRF key caches, 41008 bytes per validator
   # index for VRF slots 0:1048575: the 40-byte VRF root, then the cache of the
@@ -1029,20 +1036,6 @@ network_params:
   # network_id means the caches of its first 25000 keys at
   # https://pq-keys.ethpandaops.io/public/v3/kurtosis/25000/04b1a557269e5e1b-3151908-validator.xmss
   xmss_cache_url: ""
-
-  # Staggered aggregation on a pq network. Aggregators stop collecting
-  # attestations at their cutoff and broadcast at their due time, each
-  # aggregator_delay_bps after the one before it in the aggregation committee.
-  # Defaults to 4000 (40% of the slot), 6000 (60%) and 500 (5%)
-  aggregation_cutoff_bps: 4000
-  aggregate_due_bps_pq: 6000
-  aggregator_delay_bps: 500
-
-  # Committee counts per slot on a pq network, each held for eight epochs before
-  # the next one applies, e.g. [4, 2, 1]. Entries are distinct powers of two the
-  # validator count can fill, the genesis generator refuses the list otherwise.
-  # Defaults to [], which keeps the static committee count
-  x_committee_counts: []
 
   # Temporary hack while FOCIL is kept separate from frames: disables the Heze
   # fork on the CL side (HEZE_FORK_EPOCH pinned to max uint64 in the CL config)
@@ -1170,6 +1163,23 @@ network_params:
   # Validator balance (available ranges: 32-2048)
   # Default to 32 ETH
   validator_balance: 32
+
+  # Genesis balances drawn per tier, as <min>-<max>[:<weight>],... in ETH, e.g.
+  # "1000-2000:1,32-100:2". Validators are taken in mnemonic order in chunks of
+  # validator_balance_tier_chunk, the chunks are dealt to the tiers by weight
+  # and each validator gets a random whole multiple of the effective balance
+  # increment in its tier. A tier above the max effective balance of the
+  # withdrawal_type is refused, so balances above 32 ETH need "0x02"
+  # Defaults to "", which gives every validator validator_balance
+  validator_balance_tiers: ""
+
+  # Chunk size of validator_balance_tiers
+  # Defaults to 0, which leaves it to the genesis generator (25)
+  validator_balance_tier_chunk: 0
+
+  # Seed of the validator_balance_tiers balances
+  # Defaults to "", which derives it from the genesis fork version
+  validator_balance_seed: ""
 
   # Minimum number of epochs for data column sidecars requests
   # Default to 4096
@@ -1959,7 +1969,7 @@ slashoor_params:
 # Ethereum genesis generator params
 ethereum_genesis_generator_params:
   # The image to use for ethereum genesis generator
-  image: ethpandaops/ethereum-genesis-generator:pq
+  image: ghcr.io/ethpandaops/ethereum-genesis-generator:bbusa-pq-orbit
   # Pass custom environment variables to the genesis generator (e.g. MY_VAR: my_value)
   extra_env: {}
 

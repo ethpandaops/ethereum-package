@@ -103,6 +103,13 @@ def launch_participant_network(
             if any([tag in image for image in images for tag in ("frame", "bogota")]):
                 frames_enabled = True
                 break
+        if (
+            frames_enabled
+            and network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH
+        ):
+            fail(
+                "a participant image contains frame or bogota, which disables Heze on the CL side, but pq_fork_epoch: 0 needs Heze"
+            )
 
         el_cl_data = el_cl_genesis_data_generator.generate_el_cl_genesis_data(
             plan,

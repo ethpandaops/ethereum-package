@@ -141,8 +141,6 @@ def new_env_file_for_el_cl_genesis_data(
     for k, v in extra_env.items():
         extra_env_safe[k] = json.encode(v)
 
-    pq_enabled = network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH
-
     return {
         "UnixTimestamp": genesis_unix_timestamp,
         "NetworkId": constants.NETWORK_ID[network_params.network.split("-")[0]]
@@ -175,6 +173,8 @@ def new_env_file_for_el_cl_genesis_data(
         "XMSSLeaves": constants.DEFAULT_XMSS_LEAVES,
         "VRFSlots": constants.DEFAULT_VRF_SLOTS,
         "AttestationSubnetCountPQ": network_params.attestation_subnet_count_pq,
+        "CoreSize": network_params.core_size,
+        "OrbitSize": network_params.orbit_size,
         "FramesEnabled": "true" if frames_enabled else "false",
         "GenesisForkVersion": constants.GENESIS_FORK_VERSION,
         "AltairForkVersion": constants.ALTAIR_FORK_VERSION,
@@ -190,20 +190,10 @@ def new_env_file_for_el_cl_genesis_data(
         "AdditionalValidatorMnemonics": get_additional_mnemonics_json(network_params),
         "MinValidatorWithdrawabilityDelay": network_params.min_validator_withdrawability_delay,
         "MinBuilderWithdrawabilityDelay": network_params.min_builder_withdrawability_delay,
-        "DeployEip7002Contracts": "stub" if pq_enabled else "true",
-        "DeployEip7251Contracts": "stub" if pq_enabled else "true",
-        "DeployEip8282Contracts": "stub"
-        if pq_enabled
-        else network_params.deploy_eip8282_contracts,
+        "DeployEip8282Contracts": network_params.deploy_eip8282_contracts,
         "ShardCommitteePeriod": network_params.shard_committee_period,
         "AttestationDueBpsGloas": network_params.attestation_due_bps_gloas,
         "AggregateDueBpsGloas": network_params.aggregate_due_bps_gloas,
-        "AggregationCutoffBps": network_params.aggregation_cutoff_bps,
-        "AggregateDueBpsPq": network_params.aggregate_due_bps_pq,
-        "AggregatorDelayBps": network_params.aggregator_delay_bps,
-        "XCommitteeCounts": ",".join(
-            [str(count) for count in network_params.x_committee_counts]
-        ),
         "SyncMessageDueBpsGloas": network_params.sync_message_due_bps_gloas,
         "ContributionDueBpsGloas": network_params.contribution_due_bps_gloas,
         "PayloadDueBps": network_params.payload_due_bps,
@@ -246,6 +236,13 @@ def new_env_file_for_el_cl_genesis_data(
         "WithdrawalType": "{0}".format(network_params.withdrawal_type),
         "WithdrawalAddress": network_params.withdrawal_address,
         "ValidatorBalance": int(network_params.validator_balance * 1000000000),
+        "ValidatorBalanceTiers": network_params.validator_balance_tiers,
+        "ValidatorBalanceTierChunk": "{0}".format(
+            network_params.validator_balance_tier_chunk
+        )
+        if network_params.validator_balance_tier_chunk > 0
+        else "",
+        "ValidatorBalanceSeed": network_params.validator_balance_seed,
         "BuilderCount": network_params.builder_count,
         "BuilderBalance": int(network_params.builder_balance * 1000000000)
         if network_params.builder_balance > 0
