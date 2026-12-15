@@ -94,6 +94,7 @@ def get_config(
             [
                 "--xmss-leaves=" + constants.DEFAULT_XMSS_LEAVES,
                 "--vrf-slots=" + constants.DEFAULT_VRF_SLOTS,
+                "--init-signing-protection",
             ]
         )
 
