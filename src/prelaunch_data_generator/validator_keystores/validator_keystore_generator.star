@@ -105,12 +105,13 @@ def get_config(files_artifact_mountpoints, docker_cache_params):
 # 	num_keys / num_nodes keys
 def pq_keystores_cmd(mnemonic, pq_chain_id, output_dirpath, start_index, stop_index):
     pq_dirpath = output_dirpath + PQ_KEYS_DIRNAME
-    generate_cmd = '{0} pq-keys --mnemonic "{1}" --chain-id {2} --source-min {3} --source-max {4} --vrf=false --xmss-cache=false --out-loc {5}'.format(
+    generate_cmd = '{0} pq-keys --mnemonic "{1}" --chain-id {2} --source-min {3} --source-max {4} --xmss-leaves {5} --vrf=false --xmss-cache=false --out-loc {6}'.format(
         KEYSTORES_GENERATION_TOOL_NAME,
         mnemonic,
         pq_chain_id,
         start_index,
         stop_index,
+        constants.DEFAULT_XMSS_LEAVES,
         pq_dirpath,
     )
     layouts_cmd = "cd {0} && mkdir -p {1} {2} {3} && for dir in {4}/0x*; do key=${{dir##*/}}; cp $dir/voting-keystore.json {1}/$key.json; cp {5}/$key {2}/$key.txt; mkdir -p {3}/$key; cp $dir/voting-keystore.json {3}/$key/keystore.json; done && chmod 0777 -R {1}".format(
