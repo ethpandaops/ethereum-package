@@ -526,6 +526,21 @@ def input_parser(plan, input_args):
                     result["network_params"]["pq_fork_epoch"]
                 )
             )
+        for fork_epoch_key in [
+            "fulu_fork_epoch",
+            "gloas_fork_epoch",
+            "heze_fork_epoch",
+        ]:
+            if result["network_params"][fork_epoch_key] != 0:
+                fail(
+                    "pq_fork_epoch: 0 builds the pq fork on Heze, so {0} must be 0, got {1}".format(
+                        fork_epoch_key, result["network_params"][fork_epoch_key]
+                    )
+                )
+        if result["network_params"]["frames_enabled"]:
+            fail(
+                "pq_fork_epoch: 0 needs Heze on the CL side, so frames_enabled must be false"
+            )
         if "image" not in input_args.get("dora_params", {}):
             result["dora_params"]["image"] = constants.DEFAULT_DORA_PQ_IMAGE
         dora_env = {"INDEXER_ATTESTATION_ARRIVALS_ENABLED": "true"}
@@ -961,10 +976,8 @@ def input_parser(plan, input_args):
             ],
             vrf_state_url=result["network_params"]["vrf_state_url"],
             xmss_cache_url=result["network_params"]["xmss_cache_url"],
-            aggregation_cutoff_bps=result["network_params"]["aggregation_cutoff_bps"],
-            aggregate_due_bps_pq=result["network_params"]["aggregate_due_bps_pq"],
-            aggregator_delay_bps=result["network_params"]["aggregator_delay_bps"],
-            x_committee_counts=result["network_params"]["x_committee_counts"],
+            core_size=result["network_params"]["core_size"],
+            orbit_size=result["network_params"]["orbit_size"],
             frames_enabled=result["network_params"]["frames_enabled"],
             network=result["network_params"]["network"],
             min_validator_withdrawability_delay=result["network_params"][
@@ -1059,6 +1072,11 @@ def input_parser(plan, input_args):
             withdrawal_type=result["network_params"]["withdrawal_type"],
             withdrawal_address=result["network_params"]["withdrawal_address"],
             validator_balance=result["network_params"]["validator_balance"],
+            validator_balance_tiers=result["network_params"]["validator_balance_tiers"],
+            validator_balance_tier_chunk=result["network_params"][
+                "validator_balance_tier_chunk"
+            ],
+            validator_balance_seed=result["network_params"]["validator_balance_seed"],
             min_epochs_for_data_column_sidecars_requests=result["network_params"][
                 "min_epochs_for_data_column_sidecars_requests"
             ],
@@ -1756,19 +1774,6 @@ def parse_network_params(plan, input_args):
                 )
             )
 
-        committee_counts = result["network_params"]["x_committee_counts"]
-        for index, count in enumerate(committee_counts):
-            if type(count) != "int" or count < 1 or (count & (count - 1)) != 0:
-                fail(
-                    "x_committee_counts entries must be powers of two, got {0}".format(
-                        count
-                    )
-                )
-            if count in committee_counts[:index]:
-                fail("x_committee_counts entry {0} is repeated".format(count))
-    elif len(result["network_params"]["x_committee_counts"]) > 0:
-        fail("x_committee_counts needs pq_fork_epoch: 0")
-
     if result["network_params"]["seconds_per_slot"] == 0:
         fail("seconds_per_slot is 0 needs to be > 0 ")
 
@@ -1967,13 +1972,11 @@ def default_network_params():
         "heze_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "pq_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "xmss_pubkey_url": "",
-        "attestation_subnet_count_pq": 16,
+        "attestation_subnet_count_pq": 1,
+        "core_size": 7168,
+        "orbit_size": 1024,
         "vrf_state_url": "",
         "xmss_cache_url": "",
-        "aggregation_cutoff_bps": 4000,
-        "aggregate_due_bps_pq": 6000,
-        "aggregator_delay_bps": 500,
-        "x_committee_counts": [],
         "frames_enabled": False,
         "network_sync_base_url": "https://snapshots.ethpandaops.io/",
         "force_snapshot_sync": False,
@@ -2017,6 +2020,9 @@ def default_network_params():
         "withdrawal_type": "0x02",
         "withdrawal_address": "0x8943545177806ED17B9F23F0a21ee5948eCaa776",
         "validator_balance": 32,
+        "validator_balance_tiers": "",
+        "validator_balance_tier_chunk": 0,
+        "validator_balance_seed": "",
         "min_epochs_for_data_column_sidecars_requests": 4096,
         "builder_count": 0,
         "builder_balance": 100,
@@ -2064,13 +2070,11 @@ def default_minimal_network_params():
         "heze_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "pq_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "xmss_pubkey_url": "",
-        "attestation_subnet_count_pq": 16,
+        "attestation_subnet_count_pq": 1,
+        "core_size": 7168,
+        "orbit_size": 1024,
         "vrf_state_url": "",
         "xmss_cache_url": "",
-        "aggregation_cutoff_bps": 4000,
-        "aggregate_due_bps_pq": 6000,
-        "aggregator_delay_bps": 500,
-        "x_committee_counts": [],
         "frames_enabled": False,
         "network_sync_base_url": "https://snapshots.ethpandaops.io/",
         "force_snapshot_sync": False,
@@ -2114,6 +2118,9 @@ def default_minimal_network_params():
         "withdrawal_type": "0x02",
         "withdrawal_address": "0x8943545177806ED17B9F23F0a21ee5948eCaa776",
         "validator_balance": 32,
+        "validator_balance_tiers": "",
+        "validator_balance_tier_chunk": 0,
+        "validator_balance_seed": "",
         "min_epochs_for_data_column_sidecars_requests": 4096,
         "builder_count": 0,
         "builder_balance": 100,

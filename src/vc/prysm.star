@@ -89,11 +89,14 @@ def get_config(
     else:
         cmd.append("--beacon-rpc-provider=" + cl_context.beacon_grpc_url)
 
-    if is_pq and network_params.vrf_state_url != "":
-        cmd.append("--vrf-state-url=" + network_params.vrf_state_url)
-
-    if is_pq and network_params.xmss_cache_url != "":
-        cmd.append("--xmss-cache-url=" + network_params.xmss_cache_url)
+    if is_pq:
+        cmd.extend(
+            [
+                "--xmss-leaves=" + constants.DEFAULT_XMSS_LEAVES,
+                "--vrf-slots=" + constants.DEFAULT_VRF_SLOTS,
+                "--init-signing-protection",
+            ]
+        )
 
     if remote_signer_context == None and is_pq:
         cmd.extend(
@@ -152,12 +155,12 @@ def get_config(
     )
 
     ports = {}
-    ports.update(vc_shared.VALIDATOR_CLIENT_USED_PORTS)
+    ports.update(vc_shared.used_ports(network_params))
 
     if keymanager_enabled:
         files[constants.KEYMANAGER_MOUNT_PATH_ON_CLIENTS] = keymanager_file
         cmd.extend(keymanager_api_cmd)
-        ports.update(vc_shared.VALIDATOR_KEYMANAGER_USED_PORTS)
+        ports.update(vc_shared.used_ports(network_params, keymanager_enabled=True))
         public_ports.update(
             shared_utils.get_port_specs(public_keymanager_port_assignment)
         )

@@ -56,14 +56,6 @@ def get_config(
         "--metrics-port={0}".format(vc_shared.VALIDATOR_CLIENT_METRICS_PORT_NUM),
     ]
 
-    if network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH:
-        if network_params.vrf_state_url != "":
-            cmd.append("--Xvalidators-pq-vrf-state-url=" + network_params.vrf_state_url)
-        if network_params.xmss_cache_url != "":
-            cmd.append(
-                "--Xvalidators-pq-xmss-cache-url=" + network_params.xmss_cache_url
-            )
-
     if network_params.gas_limit > 0:
         cmd.append(
             "--validators-builder-registration-default-gas-limit={0}".format(
@@ -114,12 +106,12 @@ def get_config(
     )
 
     ports = {}
-    ports.update(vc_shared.VALIDATOR_CLIENT_USED_PORTS)
+    ports.update(vc_shared.used_ports(network_params))
 
     if keymanager_enabled:
         files[constants.KEYMANAGER_MOUNT_PATH_ON_CLIENTS] = keymanager_file
         cmd.extend(keymanager_api_cmd)
-        ports.update(vc_shared.VALIDATOR_KEYMANAGER_USED_PORTS)
+        ports.update(vc_shared.used_ports(network_params, keymanager_enabled=True))
         public_ports.update(
             shared_utils.get_port_specs(public_keymanager_port_assignment)
         )
