@@ -1007,11 +1007,11 @@ network_params:
   # at m/5326/3600/<network_id>/<role>/<index>, so they differ between network
   # ids. Only the needed range is fetched; keys that are missing, such
   # as those of another mnemonic or beyond the end of the file, are derived.
-  # The default keys cover leanXMSS leaves 0:65535 and VRF slots 0:1048575;
+  # The default keys cover leanXMSS leaves 0:1048575 and VRF slots 0:1048575;
   # a key over another range is another key
   # Defaults to "", which on a pq network resolves to
-  # https://pq-keys.ethpandaops.io/public/v3/kurtosis/25000
-  # holding the first 25000 keys of the default mnemonic on the default
+  # https://pq-keys.ethpandaops.io/public/v3/kurtosis/65536
+  # holding the first 65536 keys of the default mnemonic on the default
   # network_id
   xmss_pubkey_url: ""
 
@@ -1025,21 +1025,21 @@ network_params:
   # the keys of its validators from it instead of hashing each VRF tree. Passed to consensoor, grandine, lighthouse, lodestar
   # and nimbus
   # Defaults to "", which on a pq network with the default mnemonic and
-  # network_id resolves to the caches of its first 25000 keys at
-  # https://pq-keys.ethpandaops.io/public/v3/kurtosis/25000/04b1a557269e5e1b-3151908-validator.vrf
+  # network_id resolves to the caches of its first 65536 keys at
+  # https://pq-keys.ethpandaops.io/public/v3/kurtosis/65536/04b1a557269e5e1b-3151908-validator.vrf
   vrf_state_url: ""
 
-  # URL of a file of precomputed leanXMSS tree caches, 1288 bytes per
-  # validator index for leaves 0:65535, as leanVM 0.24.0-beta.1's
+  # URL of a file of precomputed leanXMSS tree caches, 20488 bytes per
+  # validator index for leaves 0:1048575, as leanVM 0.24.0's
   # XmssSecretKey.CacheBytes returns them. A validator client loads the caches
   # of its validators from it instead of building the trees, with a range
-  # request for bytes i * 1288 to (i + 1) * 1288 - 1 of validator i.
+  # request for bytes i * 20488 to (i + 1) * 20488 - 1 of validator i.
   # Passed to consensoor, ethlambda, grandine, lighthouse and lodestar as
   # --xmss-cache-url (--xmssCacheUrl for lodestar) and to teku as
   # --Xvalidators-pq-xmss-cache-url. Nimbus and prysm have no such flag yet.
   # Defaults to "", which on a pq network with the default mnemonic and
-  # network_id means the caches of its first 25000 keys at
-  # https://pq-keys.ethpandaops.io/public/v3/kurtosis/25000/04b1a557269e5e1b-3151908-validator.xmss
+  # network_id means the caches of its first 65536 keys at
+  # https://pq-keys.ethpandaops.io/public/v3/kurtosis/65536/04b1a557269e5e1b-3151908-validator.xmss
   xmss_cache_url: ""
 
   # Staggered aggregation on a pq network. Aggregators stop collecting
