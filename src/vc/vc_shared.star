@@ -5,14 +5,6 @@ VALIDATOR_HTTP_PORT_NUM = 5056
 VALIDATOR_CLIENT_METRICS_PORT_NUM = 8080
 METRICS_PATH = "/metrics"
 
-VALIDATOR_CLIENT_USED_PORTS = {
-    constants.METRICS_PORT_ID: shared_utils.new_port_spec(
-        VALIDATOR_CLIENT_METRICS_PORT_NUM,
-        shared_utils.TCP_PROTOCOL,
-        shared_utils.HTTP_APPLICATION_PROTOCOL,
-    ),
-}
-
 VALIDATOR_KEYMANAGER_USED_PORTS = {
     constants.VALIDATOR_HTTP_PORT_ID: shared_utils.new_port_spec(
         VALIDATOR_HTTP_PORT_NUM,
@@ -20,6 +12,31 @@ VALIDATOR_KEYMANAGER_USED_PORTS = {
         shared_utils.HTTP_APPLICATION_PROTOCOL,
     )
 }
+
+
+def used_ports(network_params, keymanager_enabled=False):
+    wait = (
+        None
+        if network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH
+        else shared_utils.NOT_PROVIDED_WAIT
+    )
+    ports = {
+        constants.METRICS_PORT_ID: shared_utils.new_port_spec(
+            VALIDATOR_CLIENT_METRICS_PORT_NUM,
+            shared_utils.TCP_PROTOCOL,
+            shared_utils.HTTP_APPLICATION_PROTOCOL,
+            wait=wait,
+        ),
+    }
+    if keymanager_enabled:
+        ports[constants.VALIDATOR_HTTP_PORT_ID] = shared_utils.new_port_spec(
+            VALIDATOR_HTTP_PORT_NUM,
+            shared_utils.TCP_PROTOCOL,
+            shared_utils.HTTP_APPLICATION_PROTOCOL,
+            wait=wait,
+        )
+    return ports
+
 
 VERBOSITY_LEVELS = {
     constants.GLOBAL_LOG_LEVEL.error: "error",
