@@ -57,9 +57,6 @@ def get_beacon_config(
     bootnode_enr_override=None,
     cl_binary_artifact=None,
 ):
-    if network_params.preset != "mainnet":
-        fail("silver supports only the mainnet preset")
-
     log_level = input_parser.get_client_log_level_or_default(
         participant.cl_log_level, global_log_level, RUST_LOG_LEVELS
     )
@@ -175,6 +172,8 @@ def get_beacon_config(
         "${K8S_POD_IP}" if backend == "kubernetes" else port_publisher.cl_nat_exit_ip
     )
     cmd = ["silver", "--config", "/tmp/" + CONFIG_FILENAME]
+    if network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH:
+        cmd[0] = "$(command -v silver-pq-bn || echo silver)"
 
     if len(participant.cl_extra_params) > 0:
         cmd.extend([param for param in participant.cl_extra_params])

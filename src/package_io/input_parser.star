@@ -52,6 +52,7 @@ DEFAULT_VC_IMAGES = {
     "vero": "ghcr.io/serenita-org/vero:latest",
     "consensoor": "ethpandaops/consensoor:main",
     "ethlambda": "ghcr.io/lambdaclass/ethlambda:unstable",
+    "silver": "ethpandaops/silver:main",
 }
 
 DEFAULT_VC_IMAGES_MINIMAL = {
@@ -90,6 +91,7 @@ ATTR_TO_BE_SKIPPED_AT_ROOT = (
     "tx_fuzz_params",
     "rakoon_params",
     "xatu_sentry_params",
+    "weaver_params",
     "xatu_params",
     "port_publisher",
     "spamoor_params",
@@ -132,6 +134,7 @@ def input_parser(plan, input_args):
     result["prometheus_params"] = get_default_prometheus_params()
     result["tempo_params"] = get_default_tempo_params()
     result["xatu_sentry_params"] = get_default_xatu_sentry_params()
+    result["weaver_params"] = get_default_weaver_params()
     result["xatu_params"] = get_default_xatu_params()
     result["persistent"] = False
     result["parallel_keystore_generation"] = False
@@ -203,6 +206,10 @@ def input_parser(plan, input_args):
             for sub_attr in input_args["xatu_sentry_params"]:
                 sub_value = input_args["xatu_sentry_params"][sub_attr]
                 result["xatu_sentry_params"][sub_attr] = sub_value
+        elif attr == "weaver_params":
+            for sub_attr in input_args["weaver_params"]:
+                sub_value = input_args["weaver_params"][sub_attr]
+                result["weaver_params"][sub_attr] = sub_value
         elif attr == "xatu_params":
             for sub_attr in input_args["xatu_params"]:
                 sub_value = input_args["xatu_params"][sub_attr]
@@ -349,6 +356,15 @@ def input_parser(plan, input_args):
                 result.get("mev_type")
             )
         )
+
+    for index, participant in enumerate(result["participants"]):
+        if participant["telemetry_events"] or participant["telemetry_receiver"]:
+            enable_telemetry_events(
+                participant,
+                index,
+                len(result["participants"]),
+                result["additional_services"],
+            )
 
     # Per-participant buildoor builders. buildoor is an additional_service: it is
     # only spun up when "buildoor" is in additional_services. Its targeting is
@@ -531,6 +547,39 @@ def input_parser(plan, input_args):
         fail(
             "Mock mev is only supported if the first participant is lighthouse client, please use a different client or set mev_type to 'flashbots', 'mev-rs' or 'commit-boost' or make the first participant lighthouse"
         )
+
+    if result["network_params"]["pq_fork_epoch"] != constants.FAR_FUTURE_EPOCH:
+        if result["network_params"]["pq_fork_epoch"] != 0:
+            fail(
+                "pq_fork_epoch must be 0 or unset, the pq fork only activates at genesis, got {0}".format(
+                    result["network_params"]["pq_fork_epoch"]
+                )
+            )
+        if "image" not in input_args.get("dora_params", {}):
+            result["dora_params"]["image"] = constants.DEFAULT_DORA_PQ_IMAGE
+        dora_env = {"INDEXER_ATTESTATION_ARRIVALS_ENABLED": "true"}
+        dora_env.update(result["dora_params"]["env"])
+        result["dora_params"]["env"] = dora_env
+        if result["network_params"]["xmss_pubkey_url"] == "":
+            result["network_params"][
+                "xmss_pubkey_url"
+            ] = constants.DEFAULT_XMSS_PUBKEY_URL
+        if (
+            result["network_params"]["vrf_state_url"] == ""
+            and result["network_params"]["preregistered_validator_keys_mnemonic"]
+            == constants.DEFAULT_MNEMONIC
+            and result["network_params"]["network_id"] == constants.DEFAULT_NETWORK_ID
+        ):
+            result["network_params"]["vrf_state_url"] = constants.DEFAULT_VRF_STATE_URL
+        if (
+            result["network_params"]["xmss_cache_url"] == ""
+            and result["network_params"]["preregistered_validator_keys_mnemonic"]
+            == constants.DEFAULT_MNEMONIC
+            and result["network_params"]["network_id"] == constants.DEFAULT_NETWORK_ID
+        ):
+            result["network_params"][
+                "xmss_cache_url"
+            ] = constants.DEFAULT_XMSS_CACHE_URL
 
     if result["network_params"]["fulu_fork_epoch"] != 0:
         for bpo_key in [
@@ -944,6 +993,8 @@ def input_parser(plan, input_args):
                     "ethereum_metrics_exporter_enabled"
                 ],
                 xatu_sentry_enabled=participant["xatu_sentry_enabled"],
+                telemetry_events=participant["telemetry_events"],
+                telemetry_receiver=participant["telemetry_receiver"],
                 prometheus_config=struct(
                     scrape_interval=participant["prometheus_config"]["scrape_interval"],
                     labels=participant["prometheus_config"]["labels"],
@@ -999,6 +1050,17 @@ def input_parser(plan, input_args):
             fulu_fork_epoch=result["network_params"]["fulu_fork_epoch"],
             gloas_fork_epoch=result["network_params"]["gloas_fork_epoch"],
             heze_fork_epoch=result["network_params"]["heze_fork_epoch"],
+            pq_fork_epoch=result["network_params"]["pq_fork_epoch"],
+            xmss_pubkey_url=result["network_params"]["xmss_pubkey_url"],
+            attestation_subnet_count_pq=result["network_params"][
+                "attestation_subnet_count_pq"
+            ],
+            vrf_state_url=result["network_params"]["vrf_state_url"],
+            xmss_cache_url=result["network_params"]["xmss_cache_url"],
+            aggregation_cutoff_bps=result["network_params"]["aggregation_cutoff_bps"],
+            aggregate_due_bps_pq=result["network_params"]["aggregate_due_bps_pq"],
+            aggregator_delay_bps=result["network_params"]["aggregator_delay_bps"],
+            x_committee_counts=result["network_params"]["x_committee_counts"],
             frames_enabled=result["network_params"]["frames_enabled"],
             network=result["network_params"]["network"],
             min_validator_withdrawability_delay=result["network_params"][
@@ -1308,6 +1370,10 @@ def input_parser(plan, input_args):
             xatu_server_headers=result["xatu_sentry_params"]["xatu_server_headers"],
             beacon_subscriptions=result["xatu_sentry_params"]["beacon_subscriptions"],
             xatu_server_tls=result["xatu_sentry_params"]["xatu_server_tls"],
+        ),
+        weaver_params=struct(
+            image=result["weaver_params"]["image"],
+            registry=result["weaver_params"]["registry"],
         ),
         global_tolerations=result["global_tolerations"],
         global_node_selectors=result["global_node_selectors"],
@@ -1654,7 +1720,8 @@ def parse_network_params(plan, input_args):
             fail("`use_remote_signer` requires `use_separate_vc`")
 
         if vc_type == "":
-            # Caplin and silver don't include a built-in VC, default to lighthouse
+            # Caplin and silver run no VC in the beacon node, default to lighthouse.
+            # silver's own validator client (vc_type: silver) is PQ-only.
             if cl_type in (constants.CL_TYPE.caplin, constants.CL_TYPE.silver):
                 vc_type = "lighthouse"
             else:
@@ -1791,6 +1858,37 @@ def parse_network_params(plan, input_args):
             fail(
                 "preregistered_validator_keys_mnemonic is empty or spaces it needs to be of non zero length"
             )
+
+    if result["network_params"]["pq_fork_epoch"] != constants.FAR_FUTURE_EPOCH:
+        pq_validator_count = (
+            actual_num_validators
+            + result["network_params"]["preregistered_validator_count"]
+        )
+        if (
+            pq_validator_count > constants.DEFAULT_XMSS_KEY_COUNT
+            and result["network_params"]["xmss_pubkey_url"] == ""
+            and result["network_params"]["preregistered_validator_keys_mnemonic"]
+            == constants.DEFAULT_MNEMONIC
+            and result["network_params"]["network_id"] == constants.DEFAULT_NETWORK_ID
+        ):
+            fail(
+                "the default pq key files hold the first {0} keys of the default mnemonic, but this network has {1} validators. Use at most {0} validators or set xmss_pubkey_url, vrf_state_url and xmss_cache_url to files that cover them".format(
+                    constants.DEFAULT_XMSS_KEY_COUNT, pq_validator_count
+                )
+            )
+
+        committee_counts = result["network_params"]["x_committee_counts"]
+        for index, count in enumerate(committee_counts):
+            if type(count) != "int" or count < 1 or (count & (count - 1)) != 0:
+                fail(
+                    "x_committee_counts entries must be powers of two, got {0}".format(
+                        count
+                    )
+                )
+            if count in committee_counts[:index]:
+                fail("x_committee_counts entry {0} is repeated".format(count))
+    elif len(result["network_params"]["x_committee_counts"]) > 0:
+        fail("x_committee_counts needs pq_fork_epoch: 0")
 
     if result["network_params"]["seconds_per_slot"] == 0:
         fail("seconds_per_slot is 0 needs to be > 0 ")
@@ -1954,7 +2052,7 @@ def default_input_args(input_args):
 def default_network_params():
     return {
         "network": "kurtosis",
-        "network_id": "3151908",
+        "network_id": constants.DEFAULT_NETWORK_ID,
         "deposit_contract_address": "0x00000000219ab540356cBB839Cbe05303d7705Fa",
         "seconds_per_slot": 12,
         "slot_duration_ms": 12000,
@@ -1988,6 +2086,15 @@ def default_network_params():
         "fulu_fork_epoch": 0,
         "gloas_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "heze_fork_epoch": constants.FAR_FUTURE_EPOCH,
+        "pq_fork_epoch": constants.FAR_FUTURE_EPOCH,
+        "xmss_pubkey_url": "",
+        "attestation_subnet_count_pq": 16,
+        "vrf_state_url": "",
+        "xmss_cache_url": "",
+        "aggregation_cutoff_bps": 4000,
+        "aggregate_due_bps_pq": 6000,
+        "aggregator_delay_bps": 500,
+        "x_committee_counts": [],
         "frames_enabled": False,
         "network_sync_base_url": "https://snapshots.ethpandaops.io/",
         "force_snapshot_sync": False,
@@ -2042,7 +2149,7 @@ def default_network_params():
 def default_minimal_network_params():
     return {
         "network": "kurtosis",
-        "network_id": "3151908",
+        "network_id": constants.DEFAULT_NETWORK_ID,
         "deposit_contract_address": "0x00000000219ab540356cBB839Cbe05303d7705Fa",
         "seconds_per_slot": 6,
         "slot_duration_ms": 6000,
@@ -2076,6 +2183,15 @@ def default_minimal_network_params():
         "fulu_fork_epoch": 0,
         "gloas_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "heze_fork_epoch": constants.FAR_FUTURE_EPOCH,
+        "pq_fork_epoch": constants.FAR_FUTURE_EPOCH,
+        "xmss_pubkey_url": "",
+        "attestation_subnet_count_pq": 16,
+        "vrf_state_url": "",
+        "xmss_cache_url": "",
+        "aggregation_cutoff_bps": 4000,
+        "aggregate_due_bps_pq": 6000,
+        "aggregator_delay_bps": 500,
+        "x_committee_counts": [],
         "frames_enabled": False,
         "network_sync_base_url": "https://snapshots.ethpandaops.io/",
         "force_snapshot_sync": False,
@@ -2197,6 +2313,8 @@ def default_participant():
         "snooper_enabled": None,
         "ethereum_metrics_exporter_enabled": None,
         "xatu_sentry_enabled": None,
+        "telemetry_events": [],
+        "telemetry_receiver": "",
         "prometheus_config": {
             "scrape_interval": "15s",
             "labels": None,
@@ -2455,6 +2573,13 @@ def get_default_xatu_sentry_params():
             "blob_sidecar",
             "data_column_sidecar",
         ],
+    }
+
+
+def get_default_weaver_params():
+    return {
+        "image": constants.DEFAULT_WEAVER_IMAGE,
+        "registry": constants.DEFAULT_WEAVER_REGISTRY,
     }
 
 
@@ -2886,6 +3011,106 @@ def enrich_mev_extra_params(parsed_arguments_dict, mev_prefix, mev_port, mev_typ
     return parsed_arguments_dict
 
 
+def enable_telemetry_events(participant, index, num_participants, additional_services):
+    families = participant["telemetry_events"]
+    if type(families) != "list":
+        fail(
+            "telemetry_events of participant {0} must be a list, such as [pq]".format(
+                index + 1
+            )
+        )
+    if len(families) == 0:
+        fail(
+            "telemetry_receiver is set on participant {0}, so set telemetry_events to a non-empty list, such as [pq]".format(
+                index + 1
+            )
+        )
+    for family in families:
+        if family not in constants.TELEMETRY_EVENT_FAMILIES:
+            fail(
+                "telemetry_events of participant {0} has unknown family {1}, supported families: {2}".format(
+                    index + 1, family, constants.TELEMETRY_EVENT_FAMILIES
+                )
+            )
+    if participant["cl_type"] not in constants.TELEMETRY_EVENTS_CL_TYPES:
+        fail(
+            "telemetry_events is set on participant {0}, but its {1} beacon node does not support --telemetry-events; supported cl_type values: {2}".format(
+                index + 1, participant["cl_type"], constants.TELEMETRY_EVENTS_CL_TYPES
+            )
+        )
+
+    node_id = shared_utils.get_pair_name(
+        index, num_participants, participant["cl_type"], participant["el_type"]
+    )
+
+    receiver = participant["telemetry_receiver"]
+    if receiver == "":
+        fail(
+            "telemetry_events is set on participant {0}, so set telemetry_receiver to weaver, xatu_sentry or an OTLP/gRPC URL".format(
+                index + 1
+            )
+        )
+    elif receiver == constants.TELEMETRY_RECEIVER.weaver:
+        if constants.TELEMETRY_RECEIVER.weaver not in additional_services:
+            fail(
+                "telemetry_receiver of participant {0} is weaver, so add weaver to additional_services".format(
+                    index + 1
+                )
+            )
+        endpoint = "http://{0}:{1}".format(
+            constants.WEAVER_SERVICE_NAME, constants.WEAVER_OTLP_GRPC_PORT
+        )
+    elif receiver == constants.TELEMETRY_RECEIVER.xatu_sentry:
+        if not participant["xatu_sentry_enabled"]:
+            fail(
+                "telemetry_receiver of participant {0} is xatu_sentry, so set xatu_sentry_enabled on it".format(
+                    index + 1
+                )
+            )
+        endpoint = "http://xatu-sentry-{0}:{1}".format(
+            node_id, constants.XATU_SENTRY_OTLP_GRPC_PORT
+        )
+    elif receiver.startswith("http://") or receiver.startswith("https://"):
+        endpoint = receiver
+    else:
+        fail(
+            "telemetry_receiver of participant {0} must be weaver, xatu_sentry or an OTLP/gRPC URL such as http://collector:4317, got '{1}'".format(
+                index + 1, receiver
+            )
+        )
+
+    flag = "--telemetry-events=" + ",".join(families)
+    participant["cl_extra_params"].append(flag)
+    participant["cl_extra_env_vars"] = with_telemetry_env_vars(
+        participant["cl_extra_env_vars"], endpoint, node_id, "cl-" + node_id
+    )
+    if participant["vc_type"] in constants.TELEMETRY_EVENTS_VC_TYPES:
+        vc_service_name = "vc-" + shared_utils.get_vc_full_name(
+            index,
+            num_participants,
+            participant["el_type"],
+            participant["cl_type"],
+            participant["vc_type"],
+        )
+        participant["vc_extra_params"].append(flag)
+        participant["vc_extra_env_vars"] = with_telemetry_env_vars(
+            participant["vc_extra_env_vars"], endpoint, node_id, vc_service_name
+        )
+
+
+def with_telemetry_env_vars(env_vars, endpoint, node_id, service_name):
+    merged = dict(env_vars)
+    merged.setdefault("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", endpoint)
+    merged.setdefault("OTEL_SERVICE_NAME", service_name)
+    merged.setdefault("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "grpc")
+    node_attribute = "eth.node.id=" + node_id
+    existing = merged.get("OTEL_RESOURCE_ATTRIBUTES", "")
+    merged["OTEL_RESOURCE_ATTRIBUTES"] = (
+        node_attribute if existing == "" else existing + "," + node_attribute
+    )
+    return merged
+
+
 def deep_copy_participant(participant):
     part = {}
     for k, v in participant.items():
@@ -2925,6 +3150,7 @@ def docker_cache_image_override(plan, result):
         "mev_params.mev_boost_image",
         "mev_params.mock_mev_image",
         "xatu_sentry_params.xatu_sentry_image",
+        "weaver_params.image",
         "xatu_params.image",
         "xatu_params.clickhouse_image",
         "xatu_params.cannon_el_image",
