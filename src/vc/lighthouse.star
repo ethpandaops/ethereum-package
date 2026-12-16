@@ -128,11 +128,11 @@ def get_config(
     )
 
     ports = {}
-    ports.update(vc_shared.VALIDATOR_CLIENT_USED_PORTS)
+    ports.update(vc_shared.used_ports(network_params))
 
     if keymanager_enabled:
         cmd.extend(keymanager_api_cmd)
-        ports.update(vc_shared.VALIDATOR_KEYMANAGER_USED_PORTS)
+        ports.update(vc_shared.used_ports(network_params, keymanager_enabled=True))
         public_ports.update(
             shared_utils.get_port_specs(public_keymanager_port_assignment)
         )
