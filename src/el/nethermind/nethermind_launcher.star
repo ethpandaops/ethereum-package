@@ -161,6 +161,10 @@ def get_config(
             constants.EL_TYPE.nethermind,
         )
 
+    if launcher.el_cl_genesis_data.state_actor != None:
+        # state-actor writes nethermind's flat state layout
+        cmd.append("--FlatDb.Enabled=true")
+
     # Add extra mounts - automatically handle file uploads
     processed_mounts = shared_utils.process_extra_mounts(
         plan, participant.el_extra_mounts, extra_files_artifacts

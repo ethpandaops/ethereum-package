@@ -238,6 +238,7 @@ SUBCATEGORY_PARAMS = {
         "min_validator_withdrawability_delay",
         "min_builder_withdrawability_delay",
         "deploy_eip8282_contracts",
+        "deploy_eip8483_contracts",
         "shard_committee_period",
         "attestation_due_bps_gloas",
         "aggregate_due_bps_gloas",
@@ -249,8 +250,6 @@ SUBCATEGORY_PARAMS = {
         "contribution_due_bps_gloas",
         "payload_due_bps",
         "payload_attestation_due_bps",
-        "view_freeze_cutoff_bps",
-        "inclusion_list_due_bps",
         "altair_fork_epoch",
         "bellatrix_fork_epoch",
         "capella_fork_epoch",
@@ -268,6 +267,7 @@ SUBCATEGORY_PARAMS = {
         "network_sync_base_url",
         "force_snapshot_sync",
         "shadowfork_block_height",
+        "shadowfork_download_timeout",
         "samples_per_slot",
         "custody_requirement",
         "max_blobs_per_block_electra",
@@ -408,6 +408,16 @@ SUBCATEGORY_PARAMS = {
         "image",
         "registry",
     ],
+    "xatu_params": [
+        "image",
+        "clickhouse_image",
+        "cannon_enabled",
+        "cannon_el_enabled",
+        "cannon_el_image",
+        "mimicry_enabled",
+        "discovery_enabled",
+        "relay_monitor_enabled",
+    ],
     "snooper_params": [
         "enabled",
         "image",
@@ -470,6 +480,14 @@ SUBCATEGORY_PARAMS = {
     "ethereum_genesis_generator_params": [
         "image",
         "extra_env",
+    ],
+    "state_actor_params": [
+        "enabled",
+        "images",
+        "target_size",
+        "spec",
+        "seed",
+        "extra_args",
     ],
     "bootnodoor_params": [
         "image",
@@ -534,6 +552,7 @@ ADDITIONAL_SERVICES_PARAMS = [
     "otel",
     "weaver",
     "buildoor",
+    "xatu",
 ]
 
 ADDITIONAL_CATEGORY_PARAMS = {

@@ -157,6 +157,11 @@ def get_config(
             constants.EL_TYPE.ethrex,
         )
 
+    if launcher.el_cl_genesis_data.state_actor != None:
+        # Trust the database's genesis state instead of recomputing it from
+        # genesis.json's alloc
+        cmd.append("--skip-genesis-validation")
+
     # Add extra mounts - automatically handle file uploads
     processed_mounts = shared_utils.process_extra_mounts(
         plan, participant.el_extra_mounts, extra_files_artifacts
@@ -193,7 +198,11 @@ def get_config(
     }
 
     el_shared.apply_el_binary_override(
-        config_args, el_binary_artifact, "/usr/local/bin/ethrex", "ethrex", cmd
+        config_args,
+        el_binary_artifact,
+        "/usr/local/bin/ethrex",
+        "ethrex",
+        cmd,
     )
 
     el_shared.apply_resource_limits(config_args, participant)

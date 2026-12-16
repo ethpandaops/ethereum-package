@@ -4,6 +4,8 @@ shared_utils = import_module("../shared_utils/shared_utils.star")
 el_context_l = import_module("./el_context.star")
 el_admin_node_info = import_module("./el_admin_node_info.star")
 node_metrics = import_module("../node_metrics_info.star")
+el_shared = import_module("./el_shared.star")
+state_actor = import_module("../state_actor/state_actor.star")
 
 geth = import_module("./geth/geth_launcher.star")
 besu = import_module("./besu/besu_launcher.star")
@@ -115,6 +117,40 @@ def launch(
         },
     }
 
+    state_actor_data = el_cl_data.state_actor
+    if state_actor_data != None:
+        # state-actor writes each EL's database straight into its persistent
+        # datadir, before any EL starts.
+        persistent = True
+        nodes = []
+        for index, participant in enumerate(participants):
+            if participant.el_type == constants.EL_TYPE.none:
+                continue
+            service_name = _el_service_name(participants, index, participant)
+            nodes.append(
+                struct(
+                    service_name=service_name,
+                    el_type=participant.el_type,
+                    archive=_state_actor_archive(participant),
+                    datadir=el_shared.get_persistent_data_directory(
+                        participant,
+                        service_name,
+                        network_params.network,
+                        participant.el_type,
+                    ),
+                    tolerations=shared_utils.get_tolerations(
+                        specific_container_tolerations=participant.el_tolerations,
+                        participant_tolerations=participant.tolerations,
+                        global_tolerations=global_tolerations,
+                    ),
+                    node_selectors=input_parser.get_client_node_selectors(
+                        participant.node_selectors,
+                        global_node_selectors,
+                    ),
+                )
+            )
+        state_actor.generate_el_databases(plan, state_actor_data, nodes)
+
     all_el_contexts = []
     network_name = shared_utils.get_network_name(network_params.network)
     el_service_configs = {}
@@ -161,10 +197,7 @@ def launch(
             el_launchers[el_type]["get_config"],
         )
 
-        # Zero-pad the index using the calculated zfill value
-        index_str = shared_utils.zfill_custom(index + 1, len(str(len(participants))))
-
-        el_service_name = "el-{0}-{1}-{2}".format(index_str, el_type, cl_type)
+        el_service_name = _el_service_name(participants, index, participant)
         el_binary_artifact = binary_artifacts.get(index, {}).get("el", None)
 
         # ethereumjs is discv4-only and needs the enode; every other client is
@@ -297,3 +330,25 @@ def launch(
 
     plan.print("Successfully added {0} EL participants".format(num_participants))
     return all_el_contexts
+
+
+# Whether the EL runs in archive mode, matching its launcher, so state-actor
+# writes the archive metadata it boots from. Only geth and reth have archive
+# writers; erigon's is a no-op.
+def _state_actor_archive(participant):
+    if participant.el_type == constants.EL_TYPE.geth:
+        return (
+            participant.el_storage_type == "archive"
+            or "--gcmode=archive" in participant.el_extra_params
+            or "--gcmode archive" in participant.el_extra_params
+        )
+    if participant.el_type == constants.EL_TYPE.reth:
+        # reth runs archive unless it gets --full
+        return participant.el_storage_type != "full"
+    return False
+
+
+def _el_service_name(participants, index, participant):
+    # Zero-pad the index using the calculated zfill value
+    index_str = shared_utils.zfill_custom(index + 1, len(str(len(participants))))
+    return "el-{0}-{1}-{2}".format(index_str, participant.el_type, participant.cl_type)

@@ -92,18 +92,6 @@ def launch_participant_network(
             static_files.EL_CL_GENESIS_ADDITIONAL_CONTRACTS_TEMPLATE_FILEPATH
         )
 
-        # Temporary hack while FOCIL is kept separate from frames: if
-        # network_params.frames_enabled is set or any participant runs a
-        # "frame" or "bogota" image, disable the Heze fork on the CL side
-        # (FRAMES_ENABLED=true) while the EL still activates bogota at
-        # HEZE_FORK_EPOCH.
-        frames_enabled = network_params.frames_enabled
-        for participant in args_with_right_defaults.participants:
-            images = [participant.el_image, participant.cl_image, participant.vc_image]
-            if any([tag in image for image in images for tag in ("frame", "bogota")]):
-                frames_enabled = True
-                break
-
         el_cl_data = el_cl_genesis_data_generator.generate_el_cl_genesis_data(
             plan,
             ethereum_genesis_generator_image,
@@ -114,7 +102,13 @@ def launch_participant_network(
             network_params,
             total_number_of_validator_keys,
             latest_block.files_artifacts[0] if latest_block != "" else "",
-            frames_enabled,
+            args_with_right_defaults.state_actor_params,
+            sorted(
+                {
+                    participant.el_type: True
+                    for participant in args_with_right_defaults.participants
+                }.keys()
+            ),
             global_tolerations,
             global_node_selectors,
         )
@@ -348,7 +342,6 @@ def launch_participant_network(
             supernode=cl_context.supernode,
         )
 
-    ethereum_metrics_exporter_context = None
     all_ethereum_metrics_exporter_contexts = []
     all_xatu_sentry_contexts = []
     all_vc_contexts = []
@@ -386,6 +379,7 @@ def launch_participant_network(
             participant.node_selectors,
             global_node_selectors,
         )
+        ethereum_metrics_exporter_context = None
         if participant.ethereum_metrics_exporter_enabled and el_context != None:
             pair_name = "{0}-{1}-{2}".format(index_str, cl_type, el_type)
 
@@ -413,12 +407,9 @@ def launch_participant_network(
                 )
             )
 
-            all_ethereum_metrics_exporter_contexts.append(
-                ethereum_metrics_exporter_context
-            )
+        all_ethereum_metrics_exporter_contexts.append(ethereum_metrics_exporter_context)
 
-            xatu_sentry_context = None
-
+        xatu_sentry_context = None
         if participant.xatu_sentry_enabled:
             pair_name = shared_utils.get_pair_name(
                 index, len(args_with_right_defaults.participants), cl_type, el_type
@@ -444,7 +435,7 @@ def launch_participant_network(
                 )
             )
 
-            all_xatu_sentry_contexts.append(xatu_sentry_context)
+        all_xatu_sentry_contexts.append(xatu_sentry_context)
 
         # Create snooper RPC context for all participants if snooper is enabled
         snooper_el_rpc_context = None
@@ -671,16 +662,10 @@ def launch_participant_network(
                 else None
             )
 
-        ethereum_metrics_exporter_context = None
-
-        if participant.ethereum_metrics_exporter_enabled:
-            ethereum_metrics_exporter_context = all_ethereum_metrics_exporter_contexts[
-                index
-            ]
-        xatu_sentry_context = None
-
-        if participant.xatu_sentry_enabled and index < len(all_xatu_sentry_contexts):
-            xatu_sentry_context = all_xatu_sentry_contexts[index]
+        ethereum_metrics_exporter_context = all_ethereum_metrics_exporter_contexts[
+            index
+        ]
+        xatu_sentry_context = all_xatu_sentry_contexts[index]
 
         participant_entry = participant_module.new_participant(
             el_type,

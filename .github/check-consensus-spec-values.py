@@ -33,9 +33,8 @@ EXCLUDED_FIELDS = {
     "FULU_FORK_VERSION",
     "GLOAS_FORK_VERSION",
     "HEZE_FORK_VERSION",
-    "EIP7928_FORK_VERSION",
+    "EIP7805_FORK_VERSION",
     "EIP8198_FORK_VERSION",
-    "EIP8321_FORK_VERSION",
     # Fork activation epochs - testnets activate all forks at epoch 0
     "ALTAIR_FORK_EPOCH",
     "BELLATRIX_FORK_EPOCH",
@@ -45,10 +44,15 @@ EXCLUDED_FIELDS = {
     "FULU_FORK_EPOCH",
     "GLOAS_FORK_EPOCH",
     "HEZE_FORK_EPOCH",
-    "EIP7928_FORK_EPOCH",
+    "EIP7805_FORK_EPOCH",
     "EIP8198_FORK_EPOCH",
     "SLOT_DURATION_MS_EIP8198",
-    "EIP8321_FORK_EPOCH",
+    "MIN_BLOB_DATA_RETENTION_MS",
+    # EIP-7805 - dropped from Heze, still present in upstream consensus-specs
+    "INCLUSION_LIST_DUE_BPS",
+    "MAX_REQUEST_INCLUSION_LIST",
+    "MIN_SLOTS_FOR_INCLUSION_LISTS_REQUESTS",
+    "MAX_TRANSACTIONS_BYTES_PER_INCLUSION_LIST",
     # Deposit contract - testnet-configurable
     "DEPOSIT_CHAIN_ID",
     "DEPOSIT_NETWORK_ID",

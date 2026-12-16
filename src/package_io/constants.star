@@ -134,6 +134,10 @@ TELEMETRY_RECEIVER = struct(weaver="weaver", xatu_sentry="xatu_sentry")
 TELEMETRY_EVENTS_CL_TYPES = [CL_TYPE.lighthouse, CL_TYPE.prysm]
 TELEMETRY_EVENTS_VC_TYPES = [VC_TYPE.lighthouse]
 DEFAULT_ETHEREUM_GENESIS_GENERATOR_IMAGE = "ethpandaops/ethereum-genesis-generator:pq"
+DEFAULT_STATE_ACTOR_IMAGES = {
+    el_type: "ghcr.io/ethereum/state-actor-{0}:main".format(el_type)
+    for el_type in ["geth", "reth", "besu", "nethermind", "ethrex", "erigon", "nimbus"]
+}
 DEFAULT_YQ_IMAGE = "linuxserver/yq"
 DEFAULT_FLASHBOTS_RELAY_IMAGE = "ethpandaops/mev-boost-relay:main"
 DEFAULT_FLASHBOTS_BUILDER_IMAGE = "ethpandaops/reth-rbuilder:develop"
@@ -201,6 +205,10 @@ NETWORK_ID = {
     "sepolia": "11155111",
     "hoodi": "560048",
 }
+
+# Index of every ethpandaops devnet (name -> repository, path, branch),
+# published by github.com/ethpandaops/cartographoor
+CARTOGRAPHOOR_NETWORKS_URL = "https://ethpandaops-platform-production-cartographoor.ams3.cdn.digitaloceanspaces.com/networks.json"
 
 CHECKPOINT_SYNC_URL = {
     "mainnet": "https://beaconstate.info",
@@ -376,3 +384,5 @@ NODE_INDEX_LABEL_KEY = "ethereum-package.node-index"
 VOLUME_SIZE["mainnet-shadowfork"] = VOLUME_SIZE["mainnet"]
 VOLUME_SIZE["sepolia-shadowfork"] = VOLUME_SIZE["sepolia"]
 VOLUME_SIZE["hoodi-shadowfork"] = VOLUME_SIZE["hoodi"]
+
+XATU_SERVER_ADDR = "xatu-server:8080"

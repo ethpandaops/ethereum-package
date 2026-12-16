@@ -92,6 +92,7 @@ ATTR_TO_BE_SKIPPED_AT_ROOT = (
     "rakoon_params",
     "xatu_sentry_params",
     "weaver_params",
+    "xatu_params",
     "port_publisher",
     "spamoor_params",
     "disruptoor_params",
@@ -102,6 +103,7 @@ ATTR_TO_BE_SKIPPED_AT_ROOT = (
     "zkboost_params",
     "buildoor_params",
     "ethereum_genesis_generator_params",
+    "state_actor_params",
     "trueblocks_params",
 )
 
@@ -133,6 +135,7 @@ def input_parser(plan, input_args):
     result["tempo_params"] = get_default_tempo_params()
     result["xatu_sentry_params"] = get_default_xatu_sentry_params()
     result["weaver_params"] = get_default_weaver_params()
+    result["xatu_params"] = get_default_xatu_params()
     result["persistent"] = False
     result["parallel_keystore_generation"] = False
     result["global_tolerations"] = []
@@ -207,6 +210,10 @@ def input_parser(plan, input_args):
             for sub_attr in input_args["weaver_params"]:
                 sub_value = input_args["weaver_params"][sub_attr]
                 result["weaver_params"][sub_attr] = sub_value
+        elif attr == "xatu_params":
+            for sub_attr in input_args["xatu_params"]:
+                sub_value = input_args["xatu_params"][sub_attr]
+                result["xatu_params"][sub_attr] = sub_value
         elif attr == "port_publisher":
             result["port_publisher"] = get_port_publisher_params("user", input_args)
         elif attr == "snooper_params":
@@ -237,6 +244,13 @@ def input_parser(plan, input_args):
             for sub_attr in input_args["ethereum_genesis_generator_params"]:
                 sub_value = input_args["ethereum_genesis_generator_params"][sub_attr]
                 result["ethereum_genesis_generator_params"][sub_attr] = sub_value
+        elif attr == "state_actor_params":
+            for sub_attr in input_args["state_actor_params"]:
+                sub_value = input_args["state_actor_params"][sub_attr]
+                if sub_attr == "images":
+                    result["state_actor_params"]["images"].update(sub_value)
+                else:
+                    result["state_actor_params"][sub_attr] = sub_value
         elif attr == "checkpointz_params":
             for sub_attr in input_args["checkpointz_params"]:
                 sub_value = input_args["checkpointz_params"][sub_attr]
@@ -257,6 +271,21 @@ def input_parser(plan, input_args):
                         result["trueblocks_params"]["scrape"][k] = v
                 else:
                     result["trueblocks_params"][sub_attr] = sub_value
+
+    if (
+        "xatu" in result["additional_services"]
+        and result["network_params"]["preset"] == "minimal"
+    ):
+        fail(
+            "The xatu additional service does not support the minimal preset, use network_params.preset: mainnet or remove xatu from additional_services"
+        )
+
+    if (
+        "xatu" in result["additional_services"]
+        and result["xatu_sentry_params"]["xatu_server_addr"]
+        == get_default_xatu_sentry_params()["xatu_server_addr"]
+    ):
+        result["xatu_sentry_params"]["xatu_server_addr"] = constants.XATU_SERVER_ADDR
 
     enabled_port_publisher_groups = [
         group
@@ -622,7 +651,7 @@ def input_parser(plan, input_args):
         )
 
     if (
-        "gas_limit_schedule" not in input_args.get("network_params", {})
+        "gas_limit_schedule" not in (input_args.get("network_params") or {})
         and result["network_params"]["gloas_fork_epoch"] != constants.FAR_FUTURE_EPOCH
     ):
         result["network_params"]["gas_limit_schedule"] = [
@@ -651,6 +680,54 @@ def input_parser(plan, input_args):
                     entry["epoch"],
                     result["network_params"]["gloas_fork_epoch"],
                 )
+            )
+
+    state_actor_params = result["state_actor_params"]
+    if not state_actor_params["enabled"] and (
+        state_actor_params["target_size"] != ""
+        or state_actor_params["spec"].get("entities")
+    ):
+        plan.print(
+            "WARNING: state_actor_params.target_size and spec are ignored, since state_actor_params.enabled is false"
+        )
+    if state_actor_params["enabled"]:
+        if result["network_params"]["network"] != constants.NETWORK_NAME.kurtosis:
+            fail("state_actor_params is only supported on the kurtosis network")
+        # Every writer must produce the same state, and state-actor seeds a 0
+        # seed from the clock
+        if type(state_actor_params["seed"]) != "int" or state_actor_params["seed"] == 0:
+            fail(
+                "state_actor_params.seed must be a non-zero integer, got: {0}".format(
+                    state_actor_params["seed"]
+                )
+            )
+        for participant in result["participants"]:
+            # CL-only participants have no EL database to write
+            if participant["el_type"] == constants.EL_TYPE.none:
+                continue
+            if participant["el_type"] not in state_actor_params["images"]:
+                fail(
+                    "state_actor_params does not support el_type {0}: state-actor writes databases for {1}".format(
+                        participant["el_type"],
+                        sorted(state_actor_params["images"].keys()),
+                    )
+                )
+            if (
+                participant["el_type"] == constants.EL_TYPE.besu
+                and participant["el_storage_type"] == "archive"
+            ):
+                fail(
+                    "state_actor_params does not support besu with el_storage_type archive: state-actor writes Bonsai, not Forest"
+                )
+        # state-actor writes a Prague, Osaka or Amsterdam genesis block; later
+        # forks are scheduled through the chain config.
+        if result["network_params"]["electra_fork_epoch"] != 0:
+            fail(
+                "state_actor_params requires electra_fork_epoch 0, since state-actor writes a Prague, Osaka or Amsterdam genesis"
+            )
+        if result["network_params"]["heze_fork_epoch"] == 0:
+            fail(
+                "state_actor_params cannot start the chain at heze_fork_epoch: state-actor writes a Prague, Osaka or Amsterdam genesis, so schedule the fork at a later epoch"
             )
 
     if result["network_params"]["fulu_fork_epoch"] != constants.FAR_FUTURE_EPOCH:
@@ -821,6 +898,25 @@ def input_parser(plan, input_args):
             + "your apache settings have been silently routed to nginx."
         )
 
+    if result["network_params"]["heze_fork_epoch"] != constants.FAR_FUTURE_EPOCH:
+        if (
+            result["network_params"]["gloas_fork_epoch"] == constants.FAR_FUTURE_EPOCH
+            or result["network_params"]["heze_fork_epoch"]
+            < result["network_params"]["gloas_fork_epoch"]
+        ):
+            fail(
+                "heze_fork_epoch ({0}) requires gloas_fork_epoch ({1}) to be scheduled at or before Heze.".format(
+                    result["network_params"]["heze_fork_epoch"],
+                    result["network_params"]["gloas_fork_epoch"],
+                )
+            )
+    elif result["network_params"]["frames_enabled"]:
+        fail(
+            "frames_enabled is true, but heze_fork_epoch is not scheduled ({0}). frames_enabled disables CL Heze while EL activates bogota at heze_fork_epoch, so schedule heze_fork_epoch or set frames_enabled: false.".format(
+                constants.FAR_FUTURE_EPOCH
+            )
+        )
+
     return struct(
         participants=[
             struct(
@@ -976,6 +1072,9 @@ def input_parser(plan, input_args):
             deploy_eip8282_contracts=result["network_params"][
                 "deploy_eip8282_contracts"
             ],
+            deploy_eip8483_contracts=result["network_params"][
+                "deploy_eip8483_contracts"
+            ],
             shard_committee_period=result["network_params"]["shard_committee_period"],
             attestation_due_bps_gloas=result["network_params"][
                 "attestation_due_bps_gloas"
@@ -991,11 +1090,12 @@ def input_parser(plan, input_args):
             payload_attestation_due_bps=result["network_params"][
                 "payload_attestation_due_bps"
             ],
-            view_freeze_cutoff_bps=result["network_params"]["view_freeze_cutoff_bps"],
-            inclusion_list_due_bps=result["network_params"]["inclusion_list_due_bps"],
             network_sync_base_url=result["network_params"]["network_sync_base_url"],
             force_snapshot_sync=result["network_params"]["force_snapshot_sync"],
             shadowfork_block_height=result["network_params"]["shadowfork_block_height"],
+            shadowfork_download_timeout=result["network_params"][
+                "shadowfork_download_timeout"
+            ],
             samples_per_slot=result["network_params"]["samples_per_slot"],
             custody_requirement=result["network_params"]["custody_requirement"],
             max_blobs_per_block_electra=result["network_params"][
@@ -1254,6 +1354,16 @@ def input_parser(plan, input_args):
         parallel_keystore_generation=result["parallel_keystore_generation"],
         disable_peer_scoring=result["disable_peer_scoring"],
         persistent=result["persistent"],
+        xatu_params=struct(
+            image=result["xatu_params"]["image"],
+            clickhouse_image=result["xatu_params"]["clickhouse_image"],
+            cannon_enabled=result["xatu_params"]["cannon_enabled"],
+            cannon_el_enabled=result["xatu_params"]["cannon_el_enabled"],
+            cannon_el_image=result["xatu_params"]["cannon_el_image"],
+            mimicry_enabled=result["xatu_params"]["mimicry_enabled"],
+            discovery_enabled=result["xatu_params"]["discovery_enabled"],
+            relay_monitor_enabled=result["xatu_params"]["relay_monitor_enabled"],
+        ),
         xatu_sentry_params=struct(
             xatu_sentry_image=result["xatu_sentry_params"]["xatu_sentry_image"],
             xatu_server_addr=result["xatu_sentry_params"]["xatu_server_addr"],
@@ -1274,6 +1384,14 @@ def input_parser(plan, input_args):
         ethereum_genesis_generator_params=struct(
             image=result["ethereum_genesis_generator_params"]["image"],
             extra_env=result["ethereum_genesis_generator_params"]["extra_env"],
+        ),
+        state_actor_params=struct(
+            enabled=result["state_actor_params"]["enabled"],
+            images=result["state_actor_params"]["images"],
+            target_size=result["state_actor_params"]["target_size"],
+            spec=result["state_actor_params"]["spec"],
+            seed=result["state_actor_params"]["seed"],
+            extra_args=result["state_actor_params"]["extra_args"],
         ),
         port_publisher=struct(
             nat_exit_ip=result["port_publisher"]["nat_exit_ip"],
@@ -1512,6 +1630,7 @@ def parse_network_params(plan, input_args):
 
     total_participant_count = 0
     actual_num_validators = 0
+    xatu_service_enabled = "xatu" in input_args.get("additional_services", [])
     # validation of the above defaults
     for index, participant in enumerate(result["participants"]):
         el_type = participant["el_type"]
@@ -1668,7 +1787,9 @@ def parse_network_params(plan, input_args):
 
         xatu_sentry_enabled = participant["xatu_sentry_enabled"]
         if xatu_sentry_enabled == None:
-            participant["xatu_sentry_enabled"] = result["xatu_sentry_enabled"]
+            participant["xatu_sentry_enabled"] = (
+                result["xatu_sentry_enabled"] or xatu_service_enabled
+            )
 
         blobber_enabled = participant["blobber_enabled"]
         if blobber_enabled:
@@ -1916,6 +2037,7 @@ def default_input_args(input_args):
         "checkpoint_sync_enabled": checkpoint_sync_enabled,
         "checkpoint_sync_url": "",
         "ethereum_genesis_generator_params": get_default_ethereum_genesis_generator_params(),
+        "state_actor_params": get_default_state_actor_params(),
         "port_publisher": {
             "nat_exit_ip": constants.PRIVATE_IP_ADDRESS_PLACEHOLDER,
             "public_port_start": None,
@@ -1948,6 +2070,7 @@ def default_network_params():
         "min_validator_withdrawability_delay": 256,
         "min_builder_withdrawability_delay": 64,
         "deploy_eip8282_contracts": True,
+        "deploy_eip8483_contracts": True,
         "shard_committee_period": 256,
         "attestation_due_bps_gloas": 2500,
         "aggregate_due_bps_gloas": 5000,
@@ -1955,8 +2078,6 @@ def default_network_params():
         "contribution_due_bps_gloas": 5000,
         "payload_due_bps": 5000,
         "payload_attestation_due_bps": 7500,
-        "view_freeze_cutoff_bps": 7500,
-        "inclusion_list_due_bps": 7500,
         "altair_fork_epoch": 0,
         "bellatrix_fork_epoch": 0,
         "capella_fork_epoch": 0,
@@ -1978,6 +2099,7 @@ def default_network_params():
         "network_sync_base_url": "https://snapshots.ethpandaops.io/",
         "force_snapshot_sync": False,
         "shadowfork_block_height": "latest",
+        "shadowfork_download_timeout": "72h",
         "samples_per_slot": 8,
         "custody_requirement": 4,
         "max_blobs_per_block_electra": 9,
@@ -2045,6 +2167,7 @@ def default_minimal_network_params():
         "min_validator_withdrawability_delay": 256,
         "min_builder_withdrawability_delay": 2,
         "deploy_eip8282_contracts": True,
+        "deploy_eip8483_contracts": True,
         "shard_committee_period": 64,
         "attestation_due_bps_gloas": 2500,
         "aggregate_due_bps_gloas": 5000,
@@ -2052,8 +2175,6 @@ def default_minimal_network_params():
         "contribution_due_bps_gloas": 5000,
         "payload_due_bps": 5000,
         "payload_attestation_due_bps": 7500,
-        "view_freeze_cutoff_bps": 7500,
-        "inclusion_list_due_bps": 7500,
         "altair_fork_epoch": 0,
         "bellatrix_fork_epoch": 0,
         "capella_fork_epoch": 0,
@@ -2075,6 +2196,7 @@ def default_minimal_network_params():
         "network_sync_base_url": "https://snapshots.ethpandaops.io/",
         "force_snapshot_sync": False,
         "shadowfork_block_height": "latest",
+        "shadowfork_download_timeout": "72h",
         "samples_per_slot": 8,
         "custody_requirement": 4,
         "max_blobs_per_block_electra": 9,
@@ -2416,6 +2538,19 @@ def get_default_tempo_params():
         "min_mem": 128,
         "max_mem": 2048,
         "image": "grafana/tempo:latest",
+    }
+
+
+def get_default_xatu_params():
+    return {
+        "image": "ethpandaops/xatu:latest",
+        "clickhouse_image": "clickhouse/clickhouse-server:26.3",
+        "cannon_enabled": True,
+        "cannon_el_enabled": True,
+        "cannon_el_image": "ethpandaops/xatu:cryo-latest",
+        "mimicry_enabled": True,
+        "discovery_enabled": True,
+        "relay_monitor_enabled": True,
     }
 
 
@@ -3016,6 +3151,9 @@ def docker_cache_image_override(plan, result):
         "mev_params.mock_mev_image",
         "xatu_sentry_params.xatu_sentry_image",
         "weaver_params.image",
+        "xatu_params.image",
+        "xatu_params.clickhouse_image",
+        "xatu_params.cannon_el_image",
         "tx_fuzz_params.image",
         "rakoon_params.image",
         "prometheus_params.image",
@@ -3117,6 +3255,21 @@ def get_default_ethereum_genesis_generator_params():
     return {
         "image": constants.DEFAULT_ETHEREUM_GENESIS_GENERATOR_IMAGE,
         "extra_env": {},
+    }
+
+
+def get_default_state_actor_params():
+    return {
+        # Write each EL's database with state-actor
+        "enabled": False,
+        # state-actor image per EL type
+        "images": dict(constants.DEFAULT_STATE_ACTOR_IMAGES),
+        # Database size budget for synthetic state, such as "10GB"
+        "target_size": "",
+        # state-actor --spec entities, such as {"entities": [...]}
+        "spec": {},
+        "seed": 1,
+        "extra_args": [],
     }
 
 

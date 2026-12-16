@@ -107,14 +107,13 @@ network_params:
   contribution_due_bps_gloas: 5000
   payload_due_bps: 5000
   payload_attestation_due_bps: 7500
-  view_freeze_cutoff_bps: 7500
-  inclusion_list_due_bps: 7500
   deploy_eip8282_contracts: true
+  deploy_eip8483_contracts: true
   deneb_fork_epoch: 0
   electra_fork_epoch: 0
   fulu_fork_epoch: 0
   gloas_fork_epoch: 18446744073709551615
-  frames_enabled: false
+  heze_fork_epoch: 18446744073709551615
   network_sync_base_url: https://snapshots.ethpandaops.io/
   force_snapshot_sync: false
   samples_per_slot: 8
@@ -250,8 +249,8 @@ bootnodoor_params:
   extra_args: []
 xatu_sentry_enabled: false
 xatu_sentry_params:
-  xatu_sentry_image: ethpandaops/xatu-sentry
-  xatu_server_addr: localhost:8000
+  xatu_sentry_image: ethpandaops/xatu:latest
+  xatu_server_addr: localhost:8080
   xatu_server_tls: false
   xatu_server_headers: {}
   beacon_subscriptions:
@@ -269,6 +268,16 @@ xatu_sentry_params:
 weaver_params:
   image: otel/weaver:v0.28.0
   registry: "https://github.com/ethDreamer/pq-measurement-spec.git@90c99625547d6d0d411662acff952350d48068a4[registry]"
+
+xatu_params:
+  image: ethpandaops/xatu:latest
+  clickhouse_image: clickhouse/clickhouse-server:26.3
+  cannon_enabled: true
+  cannon_el_enabled: true
+  cannon_el_image: ethpandaops/xatu:cryo-latest
+  mimicry_enabled: true
+  discovery_enabled: true
+  relay_monitor_enabled: true
 nginx_port: 9090
 global_tolerations: []
 global_node_selectors: {}

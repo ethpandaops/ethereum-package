@@ -63,3 +63,17 @@ datasources:
         tagsColumn: SpanAttributes
         serviceTagsColumn: ResourceAttributes
 {{- end }}
+{{- if .XatuClickHouseHost }}
+  - name: ClickHouse (xatu)
+    type: grafana-clickhouse-datasource
+    access: proxy
+    orgId: 1
+    isDefault: false
+    editable: true
+    jsonData:
+      host: {{ .XatuClickHouseHost }}
+      port: {{ .XatuClickHousePort }}
+      protocol: http
+      secure: false
+      defaultDatabase: {{ .XatuClickHouseDatabase }}
+{{- end }}

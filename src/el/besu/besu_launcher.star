@@ -186,6 +186,11 @@ def get_config(
             constants.EL_TYPE.besu,
         )
 
+    if launcher.el_cl_genesis_data.state_actor != None:
+        # Use the genesis state root stored in the database instead of computing
+        # it from genesis.json's alloc
+        cmd_str += " --genesis-state-hash-cache-enabled"
+
     # Add extra mounts - automatically handle file uploads
     processed_mounts = shared_utils.process_extra_mounts(
         plan, participant.el_extra_mounts, extra_files_artifacts

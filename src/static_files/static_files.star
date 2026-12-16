@@ -10,6 +10,9 @@ EL_CL_GENESIS_ADDITIONAL_CONTRACTS_TEMPLATE_FILEPATH = (
     + "/genesis-generation-config/el-cl/additional-contracts.json.tmpl"
 )
 
+# state-actor input and chain config scripts
+STATE_ACTOR_SCRIPTS_DIRPATH = STATIC_FILES_DIRPATH + "/state-actor"
+
 # EL Forkmon config
 FORKMON_CONFIG_TEMPLATE_FILEPATH = (
     STATIC_FILES_DIRPATH + "/forkmon-config/config.toml.tmpl"
@@ -20,6 +23,11 @@ NGINX_ENR_FILEPATH = STATIC_FILES_DIRPATH + "/nginx-config/enr.txt.tmpl"
 NGINX_ENR_LIST_FILEPATH = STATIC_FILES_DIRPATH + "/nginx-config/enr_list.txt.tmpl"
 NGINX_ENODE_FILEPATH = STATIC_FILES_DIRPATH + "/nginx-config/enode.txt.tmpl"
 NGINX_EL_ENR_LIST_FILEPATH = STATIC_FILES_DIRPATH + "/nginx-config/el_enr_list.txt.tmpl"
+
+# Devnet network-configs fetcher (cartographoor lookup + GitHub download)
+FETCH_DEVNET_NETWORK_CONFIGS_SCRIPT_FILEPATH = (
+    STATIC_FILES_DIRPATH + "/devnet-config/fetch_network_configs.sh"
+)
 
 DORA_CONFIG_TEMPLATE_FILEPATH = STATIC_FILES_DIRPATH + "/dora-config/config.yaml.tmpl"
 DUGTRIO_CONFIG_TEMPLATE_FILEPATH = (
@@ -59,6 +67,15 @@ SPAMOOR_HOSTS_TEMPLATE_FILEPATH = (
 SLASHOOR_CONFIG_DIRPATH = "/slashoor-config"
 SLASHOOR_CONFIG_TEMPLATE_FILEPATH = (
     STATIC_FILES_DIRPATH + SLASHOOR_CONFIG_DIRPATH + "/config.yaml.tmpl"
+)
+
+# xatu config
+XATU_CONFIG_DIRPATH = "/xatu-config"
+XATU_CONFIG_TEMPLATE_FILEPATH = (
+    STATIC_FILES_DIRPATH + XATU_CONFIG_DIRPATH + "/config.yaml.tmpl"
+)
+XATU_CLICKHOUSE_CONFIG_FILEPATH = (
+    STATIC_FILES_DIRPATH + XATU_CONFIG_DIRPATH + "/clickhouse.xml"
 )
 
 # xatu-sentry config

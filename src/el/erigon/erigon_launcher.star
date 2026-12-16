@@ -5,6 +5,7 @@ el_context = import_module("../../el/el_context.star")
 el_shared = import_module("../el_shared.star")
 node_metrics = import_module("../../node_metrics_info.star")
 constants = import_module("../../package_io/constants.star")
+state_actor = import_module("../../state_actor/state_actor.star")
 
 # The dirpath of the execution data directory on the client container
 EXECUTION_DATA_DIRPATH_ON_CLIENT_CONTAINER = "/data/erigon/execution-data"
@@ -150,6 +151,16 @@ def get_config(
             service_name,
             network_params.network,
             constants.EL_TYPE.erigon,
+        )
+
+    if launcher.el_cl_genesis_data.state_actor != None:
+        # The database already holds the genesis block, which erigon init would
+        # reject, so write the network's chain config into it instead.
+        init_datadir_cmd_str = state_actor.mount_el_data(
+            files,
+            launcher.el_cl_genesis_data.state_actor,
+            constants.EL_TYPE.erigon,
+            EXECUTION_DATA_DIRPATH_ON_CLIENT_CONTAINER,
         )
 
     # Add extra mounts - automatically handle file uploads
