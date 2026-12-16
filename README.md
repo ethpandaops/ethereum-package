@@ -1796,9 +1796,13 @@ spamoor_params:
   # - scenario: erctx
   #   config:
   #     throughput: 10  # 10 tx per block
+  # Defaults to an EOA and a blob spammer. When heze_fork_epoch is scheduled it
+  # defaults to the frametx and frametx-lean spammers instead, which send EIP-8141
+  # frame transactions once Heze is active.
   spammers: []
   # Start spamoor's built-in "Regular Chain Load" default group on first launch
   # (a balanced mix of everyday transaction types sharing a global throughput budget)
+  # Defaults to false when heze_fork_epoch is scheduled.
   start_chainload: true
   # Start spamoor's built-in "Fuzzing" default group on first launch
   # (EVM execution and transaction-layer fuzzing under a shared throughput budget)
