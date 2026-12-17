@@ -108,6 +108,7 @@ def get_config(
                     constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER,
                     node_keystore_files.teku_secrets_relative_dirpath,
                 ),
+                "--init-signing-protection",
             ]
         )
     elif remote_signer_context == None:
