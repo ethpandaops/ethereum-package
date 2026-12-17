@@ -25,6 +25,7 @@ TEKU_KEYS_DIRNAME = "teku-keys"
 TEKU_SECRETS_DIRNAME = "teku-secrets"
 
 PQ_KEYS_DIRNAME = "pq-keys"
+PUBLISHED_PQ_KEYS_DIRPATH = "/published-pq-keys"
 
 KEYSTORE_GENERATION_FINISHED_FILEPATH_FORMAT = "/tmp/keystores_generated-{0}-{1}"
 
@@ -105,6 +106,9 @@ def get_config(files_artifact_mountpoints, docker_cache_params):
 # 	num_keys / num_nodes keys
 def pq_keystores_cmd(mnemonic, pq_chain_id, output_dirpath, start_index, stop_index):
     pq_dirpath = output_dirpath + PQ_KEYS_DIRNAME
+    published_cmd = "mkdir -p {0} && cp {1}/* {0}/".format(
+        pq_dirpath, PUBLISHED_PQ_KEYS_DIRPATH
+    )
     generate_cmd = '{0} pq-keys --mnemonic "{1}" --chain-id {2} --source-min {3} --source-max {4} --xmss-leaves {5} --vrf=false --xmss-cache=false --out-loc {6}'.format(
         KEYSTORES_GENERATION_TOOL_NAME,
         mnemonic,
@@ -114,7 +118,7 @@ def pq_keystores_cmd(mnemonic, pq_chain_id, output_dirpath, start_index, stop_in
         constants.DEFAULT_XMSS_LEAVES,
         pq_dirpath,
     )
-    layouts_cmd = "cd {0} && mkdir -p {1} {2} {3} && for dir in {4}/0x*; do key=${{dir##*/}}; cp $dir/voting-keystore.json {1}/$key.json; cp {5}/$key {2}/$key.txt; mkdir -p {3}/$key; cp $dir/voting-keystore.json {3}/$key/keystore.json; done && chmod 0777 -R {1}".format(
+    layouts_cmd = "cd {0} && mkdir -p {1} {2} {3} && for dir in {4}/0x*; do key=${{dir##*/}}; cp $dir/voting-keystore.json {1}/$key.json; cp {5}/$key {2}/$key.txt; mkdir -p {3}/$key; cp $dir/voting-keystore.json {3}/$key/keystore.json; done && chmod 0777 -R {1} && rm -f {0}/*.bin {0}/*.json".format(
         pq_dirpath,
         TEKU_KEYS_DIRNAME,
         TEKU_SECRETS_DIRNAME,
@@ -122,7 +126,23 @@ def pq_keystores_cmd(mnemonic, pq_chain_id, output_dirpath, start_index, stop_in
         RAW_KEYS_DIRNAME,
         RAW_SECRETS_DIRNAME,
     )
-    return generate_cmd + " && " + layouts_cmd
+    return " && ".join([published_cmd, generate_cmd, layouts_cmd])
+
+
+# Fetches the public keys of the network's published key set, so that the keystores
+# are written without hashing a key. The parameters name no VRF slots, as the
+# keystores hold no VRF key.
+def fetch_published_pq_keys(plan, xmss_cache_url):
+    base_url = xmss_cache_url.removesuffix(".xmss")
+    result = plan.run_sh(
+        name="fetch-pq-public-keys",
+        description="Fetching the published PQ public keys",
+        run="set -e; mkdir -p /keys && cd /keys && curl -fsSL --retry 5 -O {0}.bin && curl -fsSL --retry 5 {0}.json | jq -c '.vrf_slots = \"\"' > {1}.json".format(
+            base_url, base_url.split("/")[-1]
+        ),
+        store=[StoreSpec(src="/keys/*", name="published-pq-keys")],
+    )
+    return {PUBLISHED_PQ_KEYS_DIRPATH: result.files_artifacts[0]}
 
 
 def new_node_keystore_files(artifact_name, base_dirname_in_artifact, pq_chain_id):
@@ -142,10 +162,18 @@ def new_node_keystore_files(artifact_name, base_dirname_in_artifact, pq_chain_id
 
 
 def generate_validator_keystores(
-    plan, mnemonic, participants, docker_cache_params, pq_chain_id=None
+    plan,
+    mnemonic,
+    participants,
+    docker_cache_params,
+    pq_chain_id=None,
+    xmss_cache_url="",
 ):
+    files = {}
+    if pq_chain_id != None:
+        files = fetch_published_pq_keys(plan, xmss_cache_url)
     service_name = launch_prelaunch_data_generator(
-        plan, {}, "cl-validator-keystore", docker_cache_params
+        plan, files, "cl-validator-keystore", docker_cache_params
     )
 
     all_output_dirpaths = []
@@ -270,11 +298,19 @@ def generate_validator_keystores(
 
 # this is like above but runs things in parallel - for large networks that run on k8s or gigantic dockers
 def generate_validator_keystores_in_parallel(
-    plan, mnemonic, participants, docker_cache_params, pq_chain_id=None
+    plan,
+    mnemonic,
+    participants,
+    docker_cache_params,
+    pq_chain_id=None,
+    xmss_cache_url="",
 ):
+    files = {}
+    if pq_chain_id != None:
+        files = fetch_published_pq_keys(plan, xmss_cache_url)
     service_names = launch_prelaunch_data_generator_parallel(
         plan,
-        {},
+        files,
         ["cl-validator-keystore-" + str(idx) for idx in range(0, len(participants))],
         docker_cache_params,
     )
