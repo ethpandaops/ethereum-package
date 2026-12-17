@@ -124,7 +124,7 @@ network_params:
   target_blobs_per_block_electra: 6
   base_fee_update_fraction_electra: 5007716
   additional_preloaded_contracts: {}
-  devnet_repo: ethpandaops
+  devnet_repo: ""
   prefunded_accounts: {}
   bpo_1_epoch: 0
   bpo_1_max_blobs: 15

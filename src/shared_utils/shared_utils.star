@@ -158,7 +158,7 @@ def get_devnet_el_enrs(plan, filename):
         description="Getting devnet EL enrs",
         files={constants.GENESIS_DATA_MOUNTPOINT_ON_CLIENTS: filename},
         wait=None,
-        run="grep -v '^[[:space:]]*$' /network-configs/el_enrs.txt | tr -d ' ' | tr '\n' ',' | sed 's/,$//'",
+        run="cd /network-configs && grep -v '^[[:space:]]*$' $([ -f el_enrs.txt ] && echo el_enrs.txt || echo bootstrap_nodes.txt) | tr -d ' ' | tr '\n' ',' | sed 's/,$//'",
     )
     return enr_list.output
 
@@ -236,6 +236,10 @@ def get_final_genesis_timestamp(plan, padding):
         store=[StoreSpec(src="/tmp", name="final-genesis-timestamp")],
     )
     return result.output
+
+
+def calculate_devnet_config_url(network):
+    return "https://config.{0}.ethpandaops.io/metadata".format(network)
 
 
 def calculate_devnet_url(network, repo):

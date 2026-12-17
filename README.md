@@ -1068,9 +1068,9 @@ network_params:
   #   }
   # }'
 
-  # Repository override for devnet networks
-  # Default: ethpandaops
-  devnet_repo: ethpandaops
+  # GitHub org to load a devnet's config from, out of its <name>-devnets repository
+  # Default: "", which loads it from https://config.<network>.ethpandaops.io/metadata
+  devnet_repo: ""
 
   # A number of prefunded accounts to be created
   # Defaults to no prefunded accounts
