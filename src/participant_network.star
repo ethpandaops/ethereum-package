@@ -173,7 +173,6 @@ def launch_participant_network(
         ) = launch_devnet.launch(
             plan,
             network_params.network,
-            network_params.devnet_repo,
             global_tolerations,
             global_node_selectors,
         )
