@@ -566,6 +566,13 @@ def input_parser(plan, input_args):
             result["network_params"][
                 "xmss_cache_url"
             ] = constants.DEFAULT_XMSS_CACHE_URL
+        if (
+            result["network_params"]["network"] == constants.NETWORK_NAME.kurtosis
+            and result["network_params"]["xmss_cache_url"] == ""
+        ):
+            fail(
+                "a pq network needs published keys: set xmss_cache_url to the .xmss file of a key set, next to its .bin and .json, or keep the default mnemonic and network_id"
+            )
 
     if result["network_params"]["fulu_fork_epoch"] != 0:
         for bpo_key in [

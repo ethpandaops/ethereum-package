@@ -33,6 +33,7 @@ def launch(
             args_with_right_defaults.participants,
             args_with_right_defaults.docker_cache_params,
             pq_chain_id,
+            network_params.xmss_cache_url,
         )
     else:
         validator_data = validator_keystores.generate_validator_keystores_in_parallel(
@@ -41,6 +42,7 @@ def launch(
             args_with_right_defaults.participants,
             args_with_right_defaults.docker_cache_params,
             pq_chain_id,
+            network_params.xmss_cache_url,
         )
 
     plan.print(json.indent(json.encode(validator_data)))
