@@ -82,6 +82,16 @@ def get_config(
             ]
         )
 
+    if network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH:
+        cmd.extend(
+            [
+                "--xmss-leaves=" + constants.DEFAULT_XMSS_LEAVES,
+                "--vrf-slots=" + constants.DEFAULT_VRF_SLOTS,
+            ]
+        )
+        if network_params.xmss_cache_url != "":
+            cmd.append("--xmss-cache-url=" + network_params.xmss_cache_url)
+
     keymanager_api_cmd = [
         "--validator-api-enabled=true",
         "--validator-api-host-allowlist=*",
