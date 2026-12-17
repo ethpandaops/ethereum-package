@@ -61,6 +61,7 @@ slashoor = import_module("./src/slashoor/slashoor_launcher.star")
 xatu_launcher = import_module("./src/xatu/xatu_launcher.star")
 zkboost = import_module("./src/zkboost/zkboost_launcher.star")
 trueblocks = import_module("./src/trueblocks/trueblocks_launcher.star")
+fast_forward = import_module("./src/fast_forward/fast_forward.star")
 
 GRAFANA_USER = "admin"
 GRAFANA_PASSWORD = "admin"
@@ -1039,6 +1040,20 @@ def run(plan, args={}):
                     fail("Invalid MEV type")
                 all_mevboost_contexts.append(mev_boost_context)
 
+    if (
+        args_with_right_defaults.wait_for_finalization
+        and args_with_right_defaults.fast_forward.enabled
+    ):
+        fast_forward.wait_for_target(
+            plan,
+            args_with_right_defaults.fast_forward,
+            # B's beacon nodes stay on their branch until the heal.
+            fast_forward.on_role(
+                all_cl_contexts, args_with_right_defaults.participants, "main"
+            ),
+            HTTP_PORT_ID_FOR_FACT,
+        )
+
     if len(args_with_right_defaults.additional_services) == 0:
         output = struct(
             all_participants=all_participants,
@@ -1338,6 +1353,15 @@ def run(plan, args={}):
                 static_files.ASSERTOOR_CONFIG_TEMPLATE_FILEPATH
             )
             assertoor_params = args_with_right_defaults.assertoor_params
+            if args_with_right_defaults.fast_forward.runs != None:
+                # The deep-reorg playbook takes over from the bootstrap: gates, heal, release of the second run.
+                assertoor_params.tests.append(
+                    fast_forward.deep_reorg_test(
+                        args_with_right_defaults.fast_forward,
+                        all_participants,
+                        args_with_right_defaults.participants,
+                    )
+                )
             assertoor.launch_assertoor(
                 plan,
                 assertoor_config_template,
@@ -1393,6 +1417,9 @@ def run(plan, args={}):
             )
             plan.print("Successfully launched spamoor")
         elif additional_service == "disruptoor":
+            if args_with_right_defaults.fast_forward.runs != None:
+                # fast_forward.runs already launched it with these params, or uses the one at disruptoor_url.
+                continue
             plan.print("Launching disruptoor")
             disruptoor.launch_disruptoor(
                 plan,
@@ -1511,7 +1538,10 @@ def run(plan, args={}):
         )
         plan.print("Successfully launched grafana")
 
-    if args_with_right_defaults.wait_for_finalization:
+    if (
+        args_with_right_defaults.wait_for_finalization
+        and not args_with_right_defaults.fast_forward.enabled
+    ):
         plan.print("Waiting for the first finalized epoch")
         first_cl_client = all_cl_contexts[0]
         first_client_beacon_name = first_cl_client.beacon_service_name

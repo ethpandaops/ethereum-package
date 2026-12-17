@@ -77,6 +77,7 @@ PARTICIPANT_CATEGORIES = {
         "vc_beacon_node_indices",
         "checkpoint_sync_enabled",
         "skip_start",
+        "ff_run",
     ],
 }
 
@@ -502,6 +503,17 @@ SUBCATEGORY_PARAMS = {
         "target_index",
         "scrape",
         "env",
+    ],
+    "fast_forward": [
+        "enabled",
+        "until",
+        "history",
+        "image",
+        "el_image",
+        "runs",
+        "disruptoor_url",
+        "playbook",
+        "load",
     ],
 }
 
