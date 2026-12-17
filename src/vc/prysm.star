@@ -113,6 +113,8 @@ def get_config(
                 ),
             ]
         )
+        if network_params.xmss_cache_url != "":
+            cmd.append("--xmss-cache-url=" + network_params.xmss_cache_url)
     elif remote_signer_context == None:
         cmd.extend(
             [

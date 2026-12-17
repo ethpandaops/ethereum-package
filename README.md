@@ -1029,9 +1029,9 @@ network_params:
   # XmssSecretKey.CacheBytes returns them. A validator client loads the caches
   # of its validators from it instead of building the trees, with a range
   # request for bytes i * 20488 to (i + 1) * 20488 - 1 of validator i.
-  # Passed to consensoor, ethlambda, grandine, lighthouse and lodestar as
-  # --xmss-cache-url (--xmssCacheUrl for lodestar) and to teku as
-  # --Xvalidators-pq-xmss-cache-url. Nimbus and prysm have no such flag yet.
+  # Passed to consensoor, ethlambda, grandine, lighthouse, lodestar and prysm
+  # as --xmss-cache-url (--xmssCacheUrl for lodestar) and to teku as
+  # --Xvalidators-pq-xmss-cache-url. Nimbus has no such flag yet.
   # Defaults to "", which on a pq network with the default mnemonic and
   # network_id means the caches of its first 65536 keys at
   # https://pq-keys.ethpandaops.io/public/v3/kurtosis/65536/04b1a557269e5e1b-3151908-validator.xmss
