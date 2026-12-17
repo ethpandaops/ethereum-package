@@ -158,7 +158,7 @@ def get_devnet_el_enrs(plan, filename):
         description="Getting devnet EL enrs",
         files={constants.GENESIS_DATA_MOUNTPOINT_ON_CLIENTS: filename},
         wait=None,
-        run="grep -v '^[[:space:]]*$' /network-configs/el_enrs.txt | tr -d ' ' | tr '\n' ',' | sed 's/,$//'",
+        run="cd /network-configs && grep -v '^[[:space:]]*$' $([ -f el_enrs.txt ] && echo el_enrs.txt || echo bootstrap_nodes.txt) | tr -d ' ' | tr '\n' ',' | sed 's/,$//'",
     )
     return enr_list.output
 
@@ -236,30 +236,6 @@ def get_final_genesis_timestamp(plan, padding):
         store=[StoreSpec(src="/tmp", name="final-genesis-timestamp")],
     )
     return result.output
-
-
-def calculate_devnet_url(network, repo):
-    sf_suffix_mapping = {"hsf": "-hsf-", "gsf": "-gsf-", "ssf": "-ssf-"}
-    shadowfork = "sf-" in network
-
-    if shadowfork:
-        for suffix, delimiter in sf_suffix_mapping.items():
-            if delimiter in network:
-                network_parts = network.split(delimiter, 1)
-                network_type = suffix
-    else:
-        network_parts = network.split("-devnet-", 1)
-        network_type = "devnet"
-
-    devnet_name, devnet_number = network_parts[0], network_parts[1]
-    devnet_category = devnet_name.split("-")[0]
-    devnet_subname = (
-        devnet_name.split("-")[1] + "-" if len(devnet_name.split("-")) > 1 else ""
-    )
-
-    return "github.com/{0}/{1}-devnets/network-configs/{2}{3}-{4}/metadata".format(
-        repo, devnet_category, devnet_subname, network_type, devnet_number
-    )
 
 
 def get_client_names(participant, index, participant_contexts, participant_configs):

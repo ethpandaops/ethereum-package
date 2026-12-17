@@ -1068,10 +1068,6 @@ network_params:
   #   }
   # }'
 
-  # Repository override for devnet networks
-  # Default: ethpandaops
-  devnet_repo: ethpandaops
-
   # A number of prefunded accounts to be created
   # Defaults to no prefunded accounts
   # Example:
