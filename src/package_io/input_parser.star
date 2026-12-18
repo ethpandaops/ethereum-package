@@ -2676,13 +2676,11 @@ def enrich_disable_peer_scoring(parsed_arguments_dict):
 # Wire the CL (and VC) of a single participant to an external builder/relay at
 # mev_url. Shared by the global mev_type flow and the per-participant buildoor
 # flow so both stay in sync as new clients are added.
-def apply_external_builder_flags(participant, mev_url, gas_limit):
+def apply_external_builder_flags(participant, mev_url):
     if participant["cl_type"] == "lighthouse":
         participant["cl_extra_params"].append("--builder={0}".format(mev_url))
     if participant["vc_type"] == "lighthouse":
-        if (
-            gas_limit == 0
-        ):  # if the gas limit is set we already enable builder-proposals
+        if "--builder-proposals" not in participant["vc_extra_params"]:
             participant["vc_extra_params"].append("--builder-proposals")
     if participant["cl_type"] == "lodestar":
         participant["cl_extra_params"].append("--builder")
@@ -2753,7 +2751,6 @@ def apply_buildoor_payload_attributes_flags(participant):
 # shared buildoor for the whole network).
 def enrich_buildoor_per_participant(parsed_arguments_dict):
     participants = parsed_arguments_dict["participants"]
-    gas_limit = parsed_arguments_dict["network_params"]["gas_limit"]
     num_participants = len(participants)
     for instance in parsed_arguments_dict["buildoor_params"]["instances"]:
         index = instance["participant"] - 1
@@ -2775,7 +2772,7 @@ def enrich_buildoor_per_participant(parsed_arguments_dict):
             service_name,
             constants.BUILDOOR_API_PORT,
         )
-        apply_external_builder_flags(participant, mev_url, gas_limit)
+        apply_external_builder_flags(participant, mev_url)
         apply_buildoor_payload_attributes_flags(participant)
     return parsed_arguments_dict
 
@@ -2810,11 +2807,7 @@ def enrich_mev_extra_params(parsed_arguments_dict, mev_prefix, mev_port, mev_typ
                 mev_port,
             )
 
-        apply_external_builder_flags(
-            participant,
-            mev_url,
-            parsed_arguments_dict["network_params"]["gas_limit"],
-        )
+        apply_external_builder_flags(participant, mev_url)
 
         # buildoor builds against the first participant's payload_attributes
         # SSE stream, so that CL must emit them on every slot.
