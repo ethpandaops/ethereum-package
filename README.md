@@ -872,8 +872,12 @@ network_params:
   deploy_eip8282_contracts: true
 
   # Whether to include the EIP-8483 validator and builder PQ registration
-  # predeploys in genesis on non-shadowfork networks when heze_fork_epoch is
-  # scheduled and frames_enabled is false (requires ethereum-genesis-generator >= 6.2.11)
+  # predeploys and standalone leanXMSS verifier in genesis on non-shadowfork
+  # networks when heze_fork_epoch is scheduled and frames_enabled is false
+  # (requires ethereum-genesis-generator >= 6.2.15 for hegota-devnet-1
+  # predeploys: 0x8874C93c00294137fc7f76089058d1cdf40A8483,
+  # 0xB02e5E352e1aBbD14eBB6968110CAc90270b8483, and
+  # 0x0435CdB9d078c10dD7bf49838f916C1A260c8483)
   # Defaults to true
   deploy_eip8483_contracts: true
 
@@ -1897,7 +1901,7 @@ slashoor_params:
 # Ethereum genesis generator params
 ethereum_genesis_generator_params:
   # The image to use for ethereum genesis generator
-  image: ethpandaops/ethereum-genesis-generator:6.2.13
+  image: ethpandaops/ethereum-genesis-generator:6.2.15
   # Pass custom environment variables to the genesis generator (e.g. MY_VAR: my_value)
   extra_env: {}
 
