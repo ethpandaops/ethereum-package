@@ -78,7 +78,6 @@ def get_config(
 
     if network_params.gas_limit > 0:
         cmd.append("--gas-limit={0}".format(network_params.gas_limit))
-        cmd.append("--builder-proposals")
 
     telemetry_url = (
         otel_otlp_grpc_url if otel_otlp_grpc_url != None else tempo_otlp_grpc_url
