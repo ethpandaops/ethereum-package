@@ -519,13 +519,42 @@ def input_parser(plan, input_args):
             "Mock mev is only supported if the first participant is lighthouse client, please use a different client or set mev_type to 'flashbots', 'mev-rs' or 'commit-boost' or make the first participant lighthouse"
         )
 
-    if result["network_params"]["pq_fork_epoch"] != constants.FAR_FUTURE_EPOCH:
-        if result["network_params"]["pq_fork_epoch"] != 0:
-            fail(
-                "pq_fork_epoch must be 0 or unset, the pq fork only activates at genesis, got {0}".format(
-                    result["network_params"]["pq_fork_epoch"]
-                )
+    pq_fork_epoch = result["network_params"]["pq_fork_epoch"]
+    if result["network_params"]["seed_pq_registrations"] and pq_fork_epoch in (
+        0,
+        constants.FAR_FUTURE_EPOCH,
+    ):
+        fail(
+            "seed_pq_registrations seeds a heze genesis for an upgrade to pq after genesis, so pq_fork_epoch must be above 0, got {0}".format(
+                pq_fork_epoch
             )
+        )
+    if pq_fork_epoch != constants.FAR_FUTURE_EPOCH:
+        if pq_fork_epoch != 0:
+            # The upgrade to pq exits every validator without a finalized pq
+            # registration, which the genesis has to carry.
+            if not result["network_params"]["seed_pq_registrations"]:
+                fail(
+                    "pq_fork_epoch: {0} upgrades a heze genesis to pq, which exits every validator without a pq registration: set seed_pq_registrations: true to seed them into the genesis, or pq_fork_epoch: 0 to start on pq".format(
+                        pq_fork_epoch
+                    )
+                )
+            if result["network_params"]["withdrawal_type"] not in ("0x01", "0x02"):
+                fail(
+                    "seed_pq_registrations registers each validator from its withdrawal address, so withdrawal_type must be 0x01 or 0x02, got {0}".format(
+                        result["network_params"]["withdrawal_type"]
+                    )
+                )
+            for idx, participant in enumerate(result["participants"]):
+                if (
+                    participant["validator_count"] != 0
+                    and participant["vc_type"] != constants.VC_TYPE.ethlambda
+                ):
+                    fail(
+                        "an upgrade to pq after genesis needs validator clients that sign with BLS keys before it and leanXMSS keys after, and only ethlambda's is given both here: participant {0} has vc_type {1}".format(
+                            idx, participant["vc_type"]
+                        )
+                    )
         for fork_epoch_key in [
             "fulu_fork_epoch",
             "gloas_fork_epoch",
@@ -533,13 +562,13 @@ def input_parser(plan, input_args):
         ]:
             if result["network_params"][fork_epoch_key] != 0:
                 fail(
-                    "pq_fork_epoch: 0 builds the pq fork on Heze, so {0} must be 0, got {1}".format(
+                    "the pq fork builds on a Heze genesis, so {0} must be 0, got {1}".format(
                         fork_epoch_key, result["network_params"][fork_epoch_key]
                     )
                 )
         if result["network_params"]["frames_enabled"]:
             fail(
-                "pq_fork_epoch: 0 needs Heze on the CL side, so frames_enabled must be false"
+                "the pq fork needs Heze on the CL side, so frames_enabled must be false"
             )
         if "image" not in input_args.get("dora_params", {}):
             result["dora_params"]["image"] = constants.DEFAULT_DORA_PQ_IMAGE
@@ -970,6 +999,7 @@ def input_parser(plan, input_args):
             gloas_fork_epoch=result["network_params"]["gloas_fork_epoch"],
             heze_fork_epoch=result["network_params"]["heze_fork_epoch"],
             pq_fork_epoch=result["network_params"]["pq_fork_epoch"],
+            seed_pq_registrations=result["network_params"]["seed_pq_registrations"],
             xmss_pubkey_url=result["network_params"]["xmss_pubkey_url"],
             attestation_subnet_count_pq=result["network_params"][
                 "attestation_subnet_count_pq"
@@ -1971,6 +2001,7 @@ def default_network_params():
         "gloas_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "heze_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "pq_fork_epoch": constants.FAR_FUTURE_EPOCH,
+        "seed_pq_registrations": False,
         "xmss_pubkey_url": "",
         "attestation_subnet_count_pq": 1,
         "core_size": 7168,
@@ -2069,6 +2100,7 @@ def default_minimal_network_params():
         "gloas_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "heze_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "pq_fork_epoch": constants.FAR_FUTURE_EPOCH,
+        "seed_pq_registrations": False,
         "xmss_pubkey_url": "",
         "attestation_subnet_count_pq": 1,
         "core_size": 7168,

@@ -978,13 +978,26 @@ network_params:
 
   # Post-quantum (consensus-specs `pq` feature, `pq-orbit` branch) fork epoch
   # Set to 0, with fulu, gloas and heze at 0, to start the network on the pq
-  # fork, which builds on Heze: validators are identified by leanXMSS public
-  # keys and carry a VRF root, every duty is signed with leanXMSS and there are
-  # no sync committees. frames_enabled must stay false. Only genesis
-  # activation is supported, any other epoch is rejected. Dora defaults to
-  # ethpandaops/dora:pq-orb when this is set
+  # fork, which builds on Izar and Heze: validators are identified by leanXMSS
+  # public keys and carry a VRF root, every duty is signed with leanXMSS and
+  # there are no sync committees. frames_enabled must stay false. A later
+  # epoch upgrades a Heze genesis to pq, and needs seed_pq_registrations.
+  # Dora defaults to ethpandaops/dora:pq-orb when this is set
   # Defaults to 18446744073709551615
   pq_fork_epoch: 18446744073709551615
+
+  # With pq_fork_epoch above 0: seed the Heze genesis with a finalized pq
+  # registration for every validator, from the same leanXMSS keys and VRF
+  # roots a pq genesis would hold. The upgrade to pq exits every validator
+  # without one, and nothing here registers them through the EIP-8483
+  # contracts. This rehearses the upgrade from a Heze genesis; orb-devnet-1
+  # itself starts on Gloas and registers through the contracts. Needs
+  # withdrawal_type 0x01 or 0x02 (a registration comes from the withdrawal
+  # address) and the ethlambda validator client for every participant with
+  # validators, the only one this package gives both its BLS keys, signing
+  # until the upgrade, and its leanXMSS keys
+  # Defaults to false
+  seed_pq_registrations: false
 
   # Base URL holding precomputed leanXMSS public keys and VRF roots for the
   # validator mnemonics, as
