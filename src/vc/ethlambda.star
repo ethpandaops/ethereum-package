@@ -8,6 +8,9 @@ ETHLAMBDA_BINARY_PATH = "/usr/local/bin/ethlambda"
 API_TOKEN_FILENAME = "api-token.txt"
 
 REMOTE_SIGNER_VALIDATORS_DIRPATH = "/validator-definitions"
+# With pq after genesis, the BLS keystores (signing until the upgrade) and the
+# leanXMSS keystores (signing after it) merged into one directory.
+MERGED_VALIDATOR_KEYS_DIRPATH = "/merged-validator-keys"
 VALIDATOR_DEFINITIONS_FILENAME = "validator_definitions.yml"
 
 LOG_LEVEL_ENV_VAR = "RUST_LOG"
@@ -53,6 +56,39 @@ def get_config(
     )
 
     setup_cmds = []
+    if (
+        network_params.pq_fork_epoch != 0
+        and network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH
+        and remote_signer_context == None
+    ):
+        # node_keystore_files names the leanXMSS keystores only. The validator
+        # client loads both kinds from one directory and tells them apart by
+        # their keystore, so merge them with the BLS ones beside them. The
+        # pq-keys key files (the leaf and slot ranges the keys are built
+        # over) go one level up, where the client looks for them.
+        bls_dirpath = shared_utils.path_join(
+            constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER,
+            node_keystore_files.raw_root_dirpath,
+        )
+        merged_keys_dirpath = shared_utils.path_join(
+            MERGED_VALIDATOR_KEYS_DIRPATH, "keys"
+        )
+        merged_secrets_dirpath = shared_utils.path_join(
+            MERGED_VALIDATOR_KEYS_DIRPATH, "secrets"
+        )
+        setup_cmds.append(
+            "mkdir -p {0} {1} && cp -r {2}/keys/0x* {3}/0x* {0}/ && cp {2}/secrets/0x* {4}/0x* {1}/ && chmod 0600 {1}/* && find $(dirname {3}) -maxdepth 1 -type f -exec cp {{}} {5}/ \\;".format(
+                merged_keys_dirpath,
+                merged_secrets_dirpath,
+                bls_dirpath,
+                validator_keys_dirpath,
+                validator_secrets_dirpath,
+                MERGED_VALIDATOR_KEYS_DIRPATH,
+            )
+        )
+        validator_keys_dirpath = merged_keys_dirpath
+        validator_secrets_dirpath = merged_secrets_dirpath
+
     validators_dirpath = validator_keys_dirpath
     if remote_signer_context != None:
         validators_dirpath = REMOTE_SIGNER_VALIDATORS_DIRPATH

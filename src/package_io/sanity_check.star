@@ -256,6 +256,7 @@ SUBCATEGORY_PARAMS = {
         "gloas_fork_epoch",
         "heze_fork_epoch",
         "pq_fork_epoch",
+        "seed_pq_registrations",
         "xmss_pubkey_url",
         "attestation_subnet_count_pq",
         "core_size",

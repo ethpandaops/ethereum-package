@@ -169,6 +169,9 @@ def new_env_file_for_el_cl_genesis_data(
         "GloasForkEpoch": "{0}".format(network_params.gloas_fork_epoch),
         "HezeForkEpoch": "{0}".format(network_params.heze_fork_epoch),
         "PQForkEpoch": "{0}".format(network_params.pq_fork_epoch),
+        "SeedPQRegistrations": "true"
+        if network_params.seed_pq_registrations
+        else "false",
         "XMSSPubkeyURL": network_params.xmss_pubkey_url,
         "XMSSLeaves": constants.DEFAULT_XMSS_LEAVES,
         "VRFSlots": constants.DEFAULT_VRF_SLOTS,
