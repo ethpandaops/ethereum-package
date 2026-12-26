@@ -34,6 +34,7 @@ VC_TYPE = struct(
     grandine="grandine",
     consensoor="consensoor",
     ethlambda="ethlambda",
+    silver="silver",
 )
 
 REMOTE_SIGNER_TYPE = struct(web3signer="web3signer")
@@ -109,6 +110,14 @@ BUILDOOR_MEV_TYPE = "buildoor"
 BUILDOOR_SERVICE_NAME = "buildoor"
 BUILDOOR_API_PORT = 8080
 DEFAULT_DORA_IMAGE = "ethpandaops/dora:master"
+DEFAULT_DORA_PQ_IMAGE = "ethpandaops/dora:pq-orb"
+DEFAULT_NETWORK_ID = "3151908"
+DEFAULT_XMSS_KEY_COUNT = 65536
+DEFAULT_XMSS_PUBKEY_URL = "https://pq-keys.ethpandaops.io/public/v3/kurtosis/65536"
+DEFAULT_XMSS_LEAVES = "0:1048575"
+DEFAULT_VRF_SLOTS = "0:1048575"
+DEFAULT_XMSS_CACHE_URL = "https://pq-keys.ethpandaops.io/public/v3/kurtosis/65536/04b1a557269e5e1b-3151908-validator.xmss"
+DEFAULT_VRF_STATE_URL = "https://pq-keys.ethpandaops.io/public/v3/kurtosis/65536/04b1a557269e5e1b-3151908-validator.vrf"
 DEFAULT_CHECKPOINTZ_IMAGE = "ethpandaops/checkpointz:latest"
 DEFAULT_SPAMOOR_IMAGE = "ethpandaops/spamoor:master"
 DEFAULT_DISRUPTOOR_IMAGE = "ethpandaops/disruptoor:latest"
@@ -116,6 +125,16 @@ DEFAULT_SLASHOOR_IMAGE = "ethpandaops/slashoor:latest"
 DEFAULT_ASSERTOOR_IMAGE = "ethpandaops/assertoor:master"
 DEFAULT_SNOOPER_IMAGE = "ethpandaops/rpc-snooper:latest"
 DEFAULT_BOOTNODOOR_IMAGE = "ethpandaops/bootnodoor:latest"
+DEFAULT_WEAVER_IMAGE = "otel/weaver:v0.28.0"
+DEFAULT_WEAVER_REGISTRY = "https://github.com/ethDreamer/pq-measurement-spec.git@90c99625547d6d0d411662acff952350d48068a4[registry]"
+WEAVER_SERVICE_NAME = "weaver"
+WEAVER_OTLP_GRPC_PORT = 4317
+WEAVER_ADMIN_PORT = 4320
+XATU_SENTRY_OTLP_GRPC_PORT = 4317
+TELEMETRY_EVENT_FAMILIES = ["pq", "cl"]
+TELEMETRY_RECEIVER = struct(weaver="weaver", xatu_sentry="xatu_sentry")
+TELEMETRY_EVENTS_CL_TYPES = [CL_TYPE.lighthouse, CL_TYPE.prysm]
+TELEMETRY_EVENTS_VC_TYPES = [VC_TYPE.lighthouse]
 DEFAULT_ETHEREUM_GENESIS_GENERATOR_IMAGE = (
     "ethpandaops/ethereum-genesis-generator:6.2.13"
 )
@@ -156,6 +175,7 @@ ELECTRA_FORK_VERSION = "0x60000038"
 FULU_FORK_VERSION = "0x70000038"
 GLOAS_FORK_VERSION = "0x80000038"
 HEZE_FORK_VERSION = "0x90000038"
+PQ_FORK_VERSION = "0xef000038"
 
 FAR_FUTURE_EPOCH = 18446744073709551615
 
