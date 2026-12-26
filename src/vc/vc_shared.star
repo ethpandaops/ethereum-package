@@ -17,7 +17,7 @@ VALIDATOR_KEYMANAGER_USED_PORTS = {
 def used_ports(network_params, keymanager_enabled=False):
     wait = (
         None
-        if network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH
+        if network_params.izar_fork_epoch != constants.FAR_FUTURE_EPOCH
         else shared_utils.NOT_PROVIDED_WAIT
     )
     ports = {

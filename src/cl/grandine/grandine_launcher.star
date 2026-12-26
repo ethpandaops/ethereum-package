@@ -8,7 +8,6 @@ constants = import_module("../../package_io/constants.star")
 vc_shared = import_module("../../vc/vc_shared.star")
 
 GRANDINE_ENTRYPOINT_COMMAND = "grandine"
-GRANDINE_PQ_ENTRYPOINT_COMMAND = "$(command -v grandine-pq || echo grandine)"
 
 #  ---------------------------------- Beacon client -------------------------------------
 # The Docker container runs as the "grandine" user so we can't write to root
@@ -131,10 +130,10 @@ def get_beacon_config(
     else:
         used_ports = shared_utils.get_port_specs(used_port_assignments)
 
-    is_pq = network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH
+    is_izar = network_params.izar_fork_epoch != constants.FAR_FUTURE_EPOCH
 
     cmd = [
-        GRANDINE_PQ_ENTRYPOINT_COMMAND if is_pq else GRANDINE_ENTRYPOINT_COMMAND,
+        GRANDINE_ENTRYPOINT_COMMAND,
         "--network={0}".format(
             network_params.network
             if network_params.network in constants.PUBLIC_NETWORKS
@@ -166,7 +165,8 @@ def get_beacon_config(
     ]
     validator_default_cmd = [
         "--keystore-dir=" + validator_keys_dirpath,
-        "--keystore-password-file=" + validator_secrets_dirpath,
+        ("--keystore-password-dir=" if is_izar else "--keystore-password-file=")
+        + validator_secrets_dirpath,
         "--suggested-fee-recipient=" + constants.VALIDATING_REWARDS_ACCOUNT,
     ]
 
@@ -213,7 +213,13 @@ def get_beacon_config(
 
     runs_validator = node_keystore_files != None and not participant.use_separate_vc
 
-    if is_pq:
+    if is_izar:
+        validator_default_cmd.extend(
+            [
+                "--xmss-leaves=" + network_params.xmss_leaves,
+                "--vrf-slots=" + network_params.vrf_slots,
+            ]
+        )
         if runs_validator and network_params.vrf_state_url != "":
             cmd.append("--vrf-state-url=" + network_params.vrf_state_url)
 

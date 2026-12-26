@@ -172,8 +172,6 @@ def get_beacon_config(
         "${K8S_POD_IP}" if backend == "kubernetes" else port_publisher.cl_nat_exit_ip
     )
     cmd = ["silver", "--config", "/tmp/" + CONFIG_FILENAME]
-    if network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH:
-        cmd[0] = "$(command -v silver-pq-bn || echo silver)"
 
     if len(participant.cl_extra_params) > 0:
         cmd.extend([param for param in participant.cl_extra_params])

@@ -15,7 +15,7 @@ network_params:
   preset: mainnet
   gloas_fork_epoch: 0
   heze_fork_epoch: 0
-  pq_fork_epoch: 0
+  izar_fork_epoch: 0
   genesis_delay: 120
 
 additional_services:

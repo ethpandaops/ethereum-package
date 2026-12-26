@@ -548,11 +548,11 @@ def input_parser(plan, input_args):
             "Mock mev is only supported if the first participant is lighthouse client, please use a different client or set mev_type to 'flashbots', 'mev-rs' or 'commit-boost' or make the first participant lighthouse"
         )
 
-    if result["network_params"]["pq_fork_epoch"] != constants.FAR_FUTURE_EPOCH:
-        if result["network_params"]["pq_fork_epoch"] != 0:
+    if result["network_params"]["izar_fork_epoch"] != constants.FAR_FUTURE_EPOCH:
+        if result["network_params"]["izar_fork_epoch"] != 0:
             fail(
-                "pq_fork_epoch must be 0 or unset, the pq fork only activates at genesis, got {0}".format(
-                    result["network_params"]["pq_fork_epoch"]
+                "izar_fork_epoch must be 0 or unset, Izar only activates at genesis, got {0}".format(
+                    result["network_params"]["izar_fork_epoch"]
                 )
             )
         for fork_epoch_key in [
@@ -562,39 +562,23 @@ def input_parser(plan, input_args):
         ]:
             if result["network_params"][fork_epoch_key] != 0:
                 fail(
-                    "pq_fork_epoch: 0 builds the pq fork on Heze, so {0} must be 0, got {1}".format(
+                    "izar_fork_epoch: 0 builds on Heze, so {0} must be 0, got {1}".format(
                         fork_epoch_key, result["network_params"][fork_epoch_key]
                     )
                 )
         if result["network_params"]["frames_enabled"]:
             fail(
-                "pq_fork_epoch: 0 needs Heze on the CL side, so frames_enabled must be false"
+                "izar_fork_epoch: 0 needs Heze on the CL side, so frames_enabled must be false"
             )
         if "image" not in input_args.get("dora_params", {}):
-            result["dora_params"]["image"] = constants.DEFAULT_DORA_PQ_IMAGE
+            result["dora_params"]["image"] = constants.DEFAULT_DORA_IZAR_IMAGE
         dora_env = {"INDEXER_ATTESTATION_ARRIVALS_ENABLED": "true"}
         dora_env.update(result["dora_params"]["env"])
         result["dora_params"]["env"] = dora_env
-        if result["network_params"]["xmss_pubkey_url"] == "":
-            result["network_params"][
-                "xmss_pubkey_url"
-            ] = constants.DEFAULT_XMSS_PUBKEY_URL
-        if (
-            result["network_params"]["vrf_state_url"] == ""
-            and result["network_params"]["preregistered_validator_keys_mnemonic"]
-            == constants.DEFAULT_MNEMONIC
-            and result["network_params"]["network_id"] == constants.DEFAULT_NETWORK_ID
-        ):
-            result["network_params"]["vrf_state_url"] = constants.DEFAULT_VRF_STATE_URL
-        if (
-            result["network_params"]["xmss_cache_url"] == ""
-            and result["network_params"]["preregistered_validator_keys_mnemonic"]
-            == constants.DEFAULT_MNEMONIC
-            and result["network_params"]["network_id"] == constants.DEFAULT_NETWORK_ID
-        ):
-            result["network_params"][
-                "xmss_cache_url"
-            ] = constants.DEFAULT_XMSS_CACHE_URL
+        if "image" not in input_args.get("ethereum_genesis_generator_params", {}):
+            result["ethereum_genesis_generator_params"][
+                "image"
+            ] = constants.DEFAULT_ETHEREUM_GENESIS_GENERATOR_IZAR_IMAGE
 
     if result["network_params"]["fulu_fork_epoch"] != 0:
         for bpo_key in [
@@ -1065,11 +1049,10 @@ def input_parser(plan, input_args):
             fulu_fork_epoch=result["network_params"]["fulu_fork_epoch"],
             gloas_fork_epoch=result["network_params"]["gloas_fork_epoch"],
             heze_fork_epoch=result["network_params"]["heze_fork_epoch"],
-            pq_fork_epoch=result["network_params"]["pq_fork_epoch"],
+            izar_fork_epoch=result["network_params"]["izar_fork_epoch"],
             xmss_pubkey_url=result["network_params"]["xmss_pubkey_url"],
-            attestation_subnet_count_pq=result["network_params"][
-                "attestation_subnet_count_pq"
-            ],
+            xmss_leaves=result["network_params"]["xmss_leaves"],
+            vrf_slots=result["network_params"]["vrf_slots"],
             vrf_state_url=result["network_params"]["vrf_state_url"],
             xmss_cache_url=result["network_params"]["xmss_cache_url"],
             core_size=result["network_params"]["core_size"],
@@ -1877,24 +1860,6 @@ def parse_network_params(plan, input_args):
                 "preregistered_validator_keys_mnemonic is empty or spaces it needs to be of non zero length"
             )
 
-    if result["network_params"]["pq_fork_epoch"] != constants.FAR_FUTURE_EPOCH:
-        pq_validator_count = (
-            actual_num_validators
-            + result["network_params"]["preregistered_validator_count"]
-        )
-        if (
-            pq_validator_count > constants.DEFAULT_XMSS_KEY_COUNT
-            and result["network_params"]["xmss_pubkey_url"] == ""
-            and result["network_params"]["preregistered_validator_keys_mnemonic"]
-            == constants.DEFAULT_MNEMONIC
-            and result["network_params"]["network_id"] == constants.DEFAULT_NETWORK_ID
-        ):
-            fail(
-                "the default pq key files hold the first {0} keys of the default mnemonic, but this network has {1} validators. Use at most {0} validators or set xmss_pubkey_url, vrf_state_url and xmss_cache_url to files that cover them".format(
-                    constants.DEFAULT_XMSS_KEY_COUNT, pq_validator_count
-                )
-            )
-
     if result["network_params"]["seconds_per_slot"] == 0:
         fail("seconds_per_slot is 0 needs to be > 0 ")
 
@@ -2091,9 +2056,10 @@ def default_network_params():
         "fulu_fork_epoch": 0,
         "gloas_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "heze_fork_epoch": constants.FAR_FUTURE_EPOCH,
-        "pq_fork_epoch": constants.FAR_FUTURE_EPOCH,
+        "izar_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "xmss_pubkey_url": "",
-        "attestation_subnet_count_pq": 1,
+        "xmss_leaves": constants.DEFAULT_XMSS_LEAVES,
+        "vrf_slots": constants.DEFAULT_VRF_SLOTS,
         "core_size": 7168,
         "orbit_size": 1024,
         "vrf_state_url": "",
@@ -2189,9 +2155,10 @@ def default_minimal_network_params():
         "fulu_fork_epoch": 0,
         "gloas_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "heze_fork_epoch": constants.FAR_FUTURE_EPOCH,
-        "pq_fork_epoch": constants.FAR_FUTURE_EPOCH,
+        "izar_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "xmss_pubkey_url": "",
-        "attestation_subnet_count_pq": 1,
+        "xmss_leaves": constants.DEFAULT_XMSS_LEAVES,
+        "vrf_slots": constants.DEFAULT_VRF_SLOTS,
         "core_size": 7168,
         "orbit_size": 1024,
         "vrf_state_url": "",

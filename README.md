@@ -381,8 +381,6 @@ participants:
     # silver needs a `-minimal` image for the minimal preset, runs no validator client in the beacon node
     # (defaults to a lighthouse VC; `vc_type: silver` runs silver's own, PQ-only validator client)
     # and needs `kurtosis run --privileged` for io_uring
-    # On a pq network silver starts through `silver-pq-bn`, which runs the leanVM sidecar beside it,
-    # so it needs an image that ships both, such as ethpandaops/silver:pq-devnet-0
     cl_type: lighthouse
 
     # The Docker image that should be used for the CL client; leave blank to use the default for the client type
@@ -489,7 +487,7 @@ participants:
     # The type of validator client that should be used
     # Valid values are nimbus, lighthouse, lodestar, teku, prysm, vero, ethlambda and silver
     # ( The prysm validator only works with a prysm CL client )
-    # ( silver signs PQ duties only: it needs `pq_fork_epoch: 0` and the mainnet preset, follows one beacon node,
+    # ( silver signs PQ duties only: it needs `izar_fork_epoch: 0` and the mainnet preset, follows one beacon node,
     #   and has no keymanager API or remote signer support. It reads the network's genesis.ssz, `xmss_cache_url`
     #   and `vrf_state_url`. )
     # Defaults to matching the chosen CL client (cl_type)
@@ -504,8 +502,8 @@ participants:
     # - teku: ethpandaops/teku:master
     # - vero: ghcr.io/serenita-org/vero:latest
     # - ethlambda: ghcr.io/lambdaclass/ethlambda:unstable
-    # - silver: ethpandaops/silver:main (on a pq network, use an image that ships `silver-vc`,
-    #   such as ethpandaops/silver:pq-devnet-1)
+    # - silver: ethpandaops/silver:main (on Izar, use an image that ships `silver-vc`,
+    #   such as ethpandaops/silver:orb-devnet-1)
     vc_image: ""
 
     # Path to a local VC binary to inject into the container (Docker only)
@@ -988,66 +986,44 @@ network_params:
   # Base fee update fraction for Electra fork (default 5007716)
   base_fee_update_fraction_electra: 5007716
 
-  # Post-quantum (consensus-specs `pq` feature, `pq-orbit` branch) fork epoch
-  # Set to 0, with fulu, gloas and heze at 0, to start the network on the pq
-  # fork, which builds on Heze: validators are identified by leanXMSS public
-  # keys and carry a VRF root, every duty is signed with leanXMSS and there are
-  # no sync committees. frames_enabled must stay false. Only genesis
-  # activation is supported, any other epoch is rejected. Dora defaults to
-  # ethpandaops/dora:pq-orb when this is set
+  # Izar fork epoch (consensus-specs v1.7.3)
+  # Set to 0, with fulu, gloas and heze at 0, to start the network on Izar, the
+  # post-quantum fork: validators are identified by leanXMSS public keys, carry
+  # a VRF root and sign every duty with leanXMSS. Any other epoch is rejected,
+  # because a network that crosses into Izar needs PQ registrations. Changes
+  # the default images of dora and the genesis generator to ones that know Izar
   # Defaults to 18446744073709551615
-  pq_fork_epoch: 18446744073709551615
+  izar_fork_epoch: 18446744073709551615
 
-  # Base URL holding precomputed leanXMSS public keys and VRF roots for the
-  # validator mnemonics, as
-  # <mnemonic fingerprint>-<network_id>-<validator|builder>.bin files with 80
-  # bytes per key index: the 40-byte leanXMSS public key, then the 40-byte VRF
-  # root (leanVM 0.24.0-beta.1). The keys are derived from the mnemonic with ERC-8517,
-  # at m/5326/3600/<network_id>/<role>/<index>, so they differ between network
-  # ids. Only the needed range is fetched; keys that are missing, such
-  # as those of another mnemonic or beyond the end of the file, are derived.
-  # The default keys cover leanXMSS leaves 0:1048575 and VRF slots 0:1048575;
-  # a key over another range is another key
-  # Defaults to "", which on a pq network resolves to
-  # https://pq-keys.ethpandaops.io/public/v3/kurtosis/65536
-  # holding the first 65536 keys of the default mnemonic on the default
-  # network_id
-  xmss_pubkey_url: ""
+  # Leaves that the validators' leanXMSS keys are built over, and slots that
+  # their VRF keys are built over, as <first>:<last>, both included. A signature
+  # uses up a leaf, and a validator cannot propose after the last slot. More
+  # leaves or slots take longer to build: the time doubles when the range does.
+  # A key over another range is another key
+  # Default to "0:16383", which is 54 hours of 12-second slots
+  xmss_leaves: "0:16383"
+  vrf_slots: "0:16383"
 
-  # Number of attestation subnets on a pq network (ATTESTATION_SUBNET_COUNT_PQ)
-  # Defaults to 1
-  attestation_subnet_count_pq: 1
-
-  # Validators in the core of the attesting set on a pq network (CORE_SIZE)
+  # Validators in the core of the attesting set on Izar (CORE_SIZE)
   # Defaults to 7168
   core_size: 7168
 
-  # Validators in the orbit of the attesting set on a pq network (ORBIT_SIZE)
+  # Validators in the orbit of the attesting set on Izar (ORBIT_SIZE)
   # Defaults to 1024
   orbit_size: 1024
 
-  # URL of a file of precomputed VRF key caches, 41008 bytes per validator
-  # index for VRF slots 0:1048575: the 40-byte VRF root, then the cache of the
-  # VRF key as leanVM's VrfKey.CacheBytes returns it. A validator client loads
-  # the keys of its validators from it instead of hashing each VRF tree. Passed to consensoor, grandine, lighthouse, lodestar
-  # and nimbus
-  # Defaults to "", which on a pq network with the default mnemonic and
-  # network_id resolves to the caches of its first 65536 keys at
-  # https://pq-keys.ethpandaops.io/public/v3/kurtosis/65536/04b1a557269e5e1b-3151908-validator.vrf
-  vrf_state_url: ""
-
-  # URL of a file of precomputed leanXMSS tree caches, 20488 bytes per
-  # validator index for leaves 0:1048575, as leanVM 0.24.0's
-  # XmssSecretKey.CacheBytes returns them. A validator client loads the caches
-  # of its validators from it instead of building the trees, with a range
-  # request for bytes i * 20488 to (i + 1) * 20488 - 1 of validator i.
-  # Passed to consensoor, ethlambda, grandine, lighthouse, lodestar and prysm
-  # as --xmss-cache-url (--xmssCacheUrl for lodestar) and to teku as
-  # --Xvalidators-pq-xmss-cache-url. Nimbus has no such flag yet.
-  # Defaults to "", which on a pq network with the default mnemonic and
-  # network_id means the caches of its first 65536 keys at
-  # https://pq-keys.ethpandaops.io/public/v3/kurtosis/65536/04b1a557269e5e1b-3151908-validator.xmss
+  # Key files that eth2-val-tools pq-keys (leanVM 0.25) built ahead of time, for
+  # networks with ranges or validator counts that take too long to build at
+  # launch. They must be for this mnemonic, network_id, xmss_leaves and vrf_slots.
+  # xmss_pubkey_url is the base URL that the genesis generator reads
+  # <mnemonic fingerprint>-<network_id>-validator.{json,bin} from.
+  # xmss_cache_url (.xmss) goes to consensoor, ethlambda, grandine, nimbus,
+  # prysm, silver and teku, and vrf_state_url (.vrf) to consensoor, ethlambda,
+  # grandine, nimbus and silver
+  # Default to "", which builds every key at launch
+  xmss_pubkey_url: ""
   xmss_cache_url: ""
+  vrf_state_url: ""
 
   # Preset for the network
   # Default: "mainnet"

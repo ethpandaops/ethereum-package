@@ -23,16 +23,20 @@ def launch(
     num_participants = len(args_with_right_defaults.participants)
     plan.print("Generating cl validator key stores")
     validator_data = None
-    pq_chain_id = None
-    if network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH:
-        pq_chain_id = network_params.network_id
+    pq_keys = None
+    if network_params.izar_fork_epoch != constants.FAR_FUTURE_EPOCH:
+        pq_keys = struct(
+            chain_id=network_params.network_id,
+            xmss_leaves=network_params.xmss_leaves,
+            vrf_slots=network_params.vrf_slots,
+        )
     if not parallel_keystore_generation:
         validator_data = validator_keystores.generate_validator_keystores(
             plan,
             network_params.preregistered_validator_keys_mnemonic,
             args_with_right_defaults.participants,
             args_with_right_defaults.docker_cache_params,
-            pq_chain_id,
+            pq_keys,
         )
     else:
         validator_data = validator_keystores.generate_validator_keystores_in_parallel(
@@ -40,7 +44,7 @@ def launch(
             network_params.preregistered_validator_keys_mnemonic,
             args_with_right_defaults.participants,
             args_with_right_defaults.docker_cache_params,
-            pq_chain_id,
+            pq_keys,
         )
 
     plan.print(json.indent(json.encode(validator_data)))

@@ -60,7 +60,7 @@ def get_config(
         "--disableKeystoresThreadPool",
     ]
 
-    is_pq = network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH
+    is_pq = network_params.izar_fork_epoch != constants.FAR_FUTURE_EPOCH
 
     if remote_signer_context == None and is_pq:
         cmd.extend(
@@ -75,8 +75,8 @@ def get_config(
                     constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER,
                     node_keystore_files.teku_secrets_relative_dirpath,
                 ),
-                "--pq.xmssLeaves=" + constants.DEFAULT_XMSS_LEAVES,
-                "--pq.vrfSlots=" + constants.DEFAULT_VRF_SLOTS,
+                "--pq.xmssLeaves=" + network_params.xmss_leaves,
+                "--pq.vrfSlots=" + network_params.vrf_slots,
                 "--pq.initLeafRecords",
             ]
         )

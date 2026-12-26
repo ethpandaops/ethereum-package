@@ -73,7 +73,7 @@ def get_config(
     # straight to its own Prysm BN: blobber and snooper proxy the REST API only, and
     # --beacon-rpc-provider takes a single endpoint so it cannot express multiple BNs.
     # An explicit REST request also needs the provider URL known by the package.
-    is_pq = network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH
+    is_pq = network_params.izar_fork_epoch != constants.FAR_FUTURE_EPOCH
     use_beacon_api = (
         "--enable-beacon-rest-api" in participant.vc_extra_params
         or is_pq
@@ -92,8 +92,8 @@ def get_config(
     if is_pq:
         cmd.extend(
             [
-                "--xmss-leaves=" + constants.DEFAULT_XMSS_LEAVES,
-                "--vrf-slots=" + constants.DEFAULT_VRF_SLOTS,
+                "--xmss-leaves=" + network_params.xmss_leaves,
+                "--vrf-slots=" + network_params.vrf_slots,
                 "--init-signing-protection",
             ]
         )

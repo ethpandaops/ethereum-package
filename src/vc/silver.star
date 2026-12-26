@@ -39,9 +39,9 @@ def get_config(
 ):
     if network_params.preset != "mainnet":
         fail("silver's validator client supports only the mainnet preset")
-    if network_params.pq_fork_epoch != 0:
+    if network_params.izar_fork_epoch != 0:
         fail(
-            "silver's validator client signs PQ duties only, so it needs pq_fork_epoch: 0"
+            "silver's validator client signs PQ duties only, so it needs izar_fork_epoch: 0"
         )
     if remote_signer_context != None:
         fail(
@@ -73,6 +73,12 @@ def get_config(
         "--beacon-node=" + beacon_http_urls[0],
         "--keystores-dir=" + validator_keys_dirpath,
         "--secrets-dir=" + validator_secrets_dirpath,
+        "--key-ranges=$(ls {0}/*-validator.json)".format(
+            shared_utils.path_join(
+                constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER,
+                node_keystore_files.pq_keys_relative_dirpath,
+            )
+        ),
         "--data-dir=" + DATA_DIRPATH_ON_CONTAINER,
         # A fresh enclave's keys have never signed, so their leaf records can
         # be created.
@@ -98,7 +104,8 @@ def get_config(
 
     vc_shared.apply_extra_mounts(plan, participant, extra_files_artifacts, files)
 
-    setup_cmds = []
+    # It holds a file open for every key
+    setup_cmds = ["ulimit -n 524288"]
     if vc_binary_artifact != None:
         files["/opt/bin"] = vc_binary_artifact.artifact
         setup_cmds.append(

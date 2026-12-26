@@ -1,6 +1,6 @@
 # Telemetry events
 
-Clients that implement the [`eth.telemetry` spec](https://github.com/ethDreamer/pq-measurement-spec) export measurement events as OTLP logs when started with `--telemetry-events`. Today those are the `pq-devnet-1` Lighthouse and Prysm images, which need a pq-fork network (`pq_fork_epoch: 0`).
+Clients that implement the [`eth.telemetry` spec](https://github.com/ethDreamer/pq-measurement-spec) export measurement events as OTLP logs when started with `--telemetry-events`. Today those are the `pq-devnet-1` Lighthouse and Prysm images, which need a pq-fork network (`izar_fork_epoch: 0`).
 
 ## Configuration
 

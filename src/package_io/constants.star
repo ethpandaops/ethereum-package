@@ -110,14 +110,14 @@ BUILDOOR_MEV_TYPE = "buildoor"
 BUILDOOR_SERVICE_NAME = "buildoor"
 BUILDOOR_API_PORT = 8080
 DEFAULT_DORA_IMAGE = "ethpandaops/dora:master"
-DEFAULT_DORA_PQ_IMAGE = "ethpandaops/dora:pq-orb"
+# Defaults on Izar until Dora and the genesis generator release their Izar support
+DEFAULT_DORA_IZAR_IMAGE = "ethpandaops/dora:pk910-izar-v1.7.0-latest"
+DEFAULT_ETHEREUM_GENESIS_GENERATOR_IZAR_IMAGE = (
+    "ghcr.io/ethpandaops/ethereum-genesis-generator:master"
+)
 DEFAULT_NETWORK_ID = "3151908"
-DEFAULT_XMSS_KEY_COUNT = 65536
-DEFAULT_XMSS_PUBKEY_URL = "https://pq-keys.ethpandaops.io/public/v3/kurtosis/65536"
-DEFAULT_XMSS_LEAVES = "0:1048575"
-DEFAULT_VRF_SLOTS = "0:1048575"
-DEFAULT_XMSS_CACHE_URL = "https://pq-keys.ethpandaops.io/public/v3/kurtosis/65536/04b1a557269e5e1b-3151908-validator.xmss"
-DEFAULT_VRF_STATE_URL = "https://pq-keys.ethpandaops.io/public/v3/kurtosis/65536/04b1a557269e5e1b-3151908-validator.vrf"
+DEFAULT_XMSS_LEAVES = "0:16383"
+DEFAULT_VRF_SLOTS = "0:16383"
 DEFAULT_CHECKPOINTZ_IMAGE = "ethpandaops/checkpointz:latest"
 DEFAULT_SPAMOOR_IMAGE = "ethpandaops/spamoor:master"
 DEFAULT_DISRUPTOOR_IMAGE = "ethpandaops/disruptoor:latest"
@@ -175,7 +175,7 @@ ELECTRA_FORK_VERSION = "0x60000038"
 FULU_FORK_VERSION = "0x70000038"
 GLOAS_FORK_VERSION = "0x80000038"
 HEZE_FORK_VERSION = "0x90000038"
-PQ_FORK_VERSION = "0xef000038"
+IZAR_FORK_VERSION = "0xa0000038"
 
 FAR_FUTURE_EPOCH = 18446744073709551615
 

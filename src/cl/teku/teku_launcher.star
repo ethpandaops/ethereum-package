@@ -182,11 +182,11 @@ def get_beacon_config(
         + constants.VALIDATING_REWARDS_ACCOUNT,
     ]
 
-    if network_params.pq_fork_epoch != constants.FAR_FUTURE_EPOCH:
+    if network_params.izar_fork_epoch != constants.FAR_FUTURE_EPOCH:
         validator_default_cmd.extend(
             [
-                "--xmss-leaves=" + constants.DEFAULT_XMSS_LEAVES,
-                "--vrf-slots=" + constants.DEFAULT_VRF_SLOTS,
+                "--xmss-leaves=" + network_params.xmss_leaves,
+                "--vrf-slots=" + network_params.vrf_slots,
             ]
         )
         if network_params.xmss_cache_url != "":
