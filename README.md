@@ -663,12 +663,13 @@ participants:
     # or to true when the xatu additional service is enabled
     xatu_sentry_enabled: null
 
-    # eth.telemetry event families to export as OTLP logs, e.g. [pq] or [pq, cl]
+    # eth.telemetry event families to export over OTLP, e.g. [cl, orbit, cl-attestation]
     # Adds --telemetry-events to the beacon node, and to the validator client if it supports it,
-    # plus OTEL_EXPORTER_OTLP_LOGS_ENDPOINT, OTEL_EXPORTER_OTLP_LOGS_PROTOCOL=grpc,
+    # plus OTEL_EXPORTER_OTLP_{LOGS,METRICS}_ENDPOINT, OTEL_EXPORTER_OTLP_{LOGS,METRICS}_PROTOCOL=grpc,
     # OTEL_RESOURCE_ATTRIBUTES=eth.node.id=<index>-<cl_type>-<el_type> and
     # OTEL_SERVICE_NAME=<kurtosis service name>; your own env vars win
-    # Supported: lighthouse and prysm beacon nodes, lighthouse validator client
+    # Supported by every beacon node but caplin and consensoor; docs/telemetry-events.md lists the
+    # families of each
     # Defaults to [] (off)
     telemetry_events: []
 

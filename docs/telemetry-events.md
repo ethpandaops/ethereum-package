@@ -65,7 +65,7 @@ telemetry_summary() {
   expected=$(kurtosis enclave inspect "$enclave" | awk '$2 ~ /^(cl|vc)-/ {print $2}' | while read -r service; do
     kurtosis service inspect "$enclave" "$service" -o json | jq -c --arg service "$service" '
       select(.env_vars.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT // "" | startswith("http://weaver:"))
-      | {service: $service, families: ([(.entrypoint, .cmd) | tostring | scan("--telemetry-events=([a-z,]+)")[0]][0] // "pq" | split(","))}'
+      | {service: $service, families: ([(.entrypoint, .cmd) | tostring | scan("--telemetry-?[eE]vents=([a-z,-]+)")[0]][0] // "pq" | split(","))}'
   done | jq -s .)
   registry=$(kurtosis service inspect "$enclave" weaver -o json | jq -r '.cmd | tostring | [scan("--registry '"'"'([^'"'"']+)'"'"'")[0]][0]')
   events=$(kurtosis service exec "$enclave" weaver \

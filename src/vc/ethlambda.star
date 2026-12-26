@@ -77,6 +77,22 @@ def get_config(
                 ),
             )
         )
+    elif network_params.izar_fork_epoch != constants.FAR_FUTURE_EPOCH:
+        # ethlambda writes next to the keystores, and loads only key files that name
+        # leanVM 0.26, whose keys are the same as those of 0.25
+        validators_dirpath = shared_utils.path_join(IZAR_KEYS_DIRPATH, "keys")
+        setup_cmds.extend(
+            [
+                "cp -r {0} {1}".format(
+                    shared_utils.path_join(
+                        constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER,
+                        node_keystore_files.pq_keys_relative_dirpath,
+                    ),
+                    IZAR_KEYS_DIRPATH,
+                ),
+                "sed -i s/0.25/0.26/ {0}/*-validator.json".format(IZAR_KEYS_DIRPATH),
+            ]
+        )
 
     cmd = [
         ETHLAMBDA_BINARY_PATH,
@@ -95,26 +111,8 @@ def get_config(
         cmd.append("--gas-limit={0}".format(network_params.gas_limit))
 
     if network_params.izar_fork_epoch != constants.FAR_FUTURE_EPOCH:
-        # ethlambda writes next to the keystores, and loads only key files that name
-        # leanVM 0.26, whose keys are the same as those of 0.25
-        setup_cmds.extend(
-            [
-                "cp -r {0} {1}".format(
-                    shared_utils.path_join(
-                        constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER,
-                        node_keystore_files.pq_keys_relative_dirpath,
-                    ),
-                    IZAR_KEYS_DIRPATH,
-                ),
-                "sed -i s/0.25/0.26/ {0}/*-validator.json".format(IZAR_KEYS_DIRPATH),
-            ]
-        )
-        cmd = [
-            "--validators-dir={0}/keys".format(IZAR_KEYS_DIRPATH)
-            if param.startswith("--validators-dir=")
-            else param
-            for param in cmd
-        ] + ["--pq-key-files-dir=" + IZAR_KEYS_DIRPATH]
+        if remote_signer_context == None:
+            cmd.append("--pq-key-files-dir=" + IZAR_KEYS_DIRPATH)
         if network_params.vrf_state_url != "":
             cmd.append("--vrf-state-url=" + network_params.vrf_state_url)
         if network_params.xmss_cache_url != "":
