@@ -61,6 +61,10 @@ proposerDuty:
 otlp:
   enabled: true
   grpcAddr: ":{{ .OTLPGRPCPort }}"
+  metricNamePrefixes:
+  - eth.cl.gossip.
+  - eth.cl.waggle.
+  - eth.cl.p2p.
 {{- end }}
 
 outputs:

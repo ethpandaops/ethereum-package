@@ -3053,12 +3053,16 @@ def enable_telemetry_events(participant, index, num_participants, additional_ser
             )
         )
 
-    flag = "--telemetry-events=" + ",".join(families)
-    participant["cl_extra_params"].append(flag)
+    participant["cl_extra_params"].append(
+        telemetry_events_flag(participant["cl_type"], families)
+    )
     participant["cl_extra_env_vars"] = with_telemetry_env_vars(
         participant["cl_extra_env_vars"], endpoint, node_id, "cl-" + node_id
     )
-    if participant["vc_type"] in constants.TELEMETRY_EVENTS_VC_TYPES:
+    if (
+        participant["vc_type"] in constants.TELEMETRY_EVENTS_VC_TYPES
+        and constants.TELEMETRY_VC_EVENT_FAMILY in families
+    ):
         vc_service_name = "vc-" + shared_utils.get_vc_full_name(
             index,
             num_participants,
@@ -3066,10 +3070,25 @@ def enable_telemetry_events(participant, index, num_participants, additional_ser
             participant["cl_type"],
             participant["vc_type"],
         )
-        participant["vc_extra_params"].append(flag)
+        participant["vc_extra_params"].append(
+            telemetry_events_flag(
+                participant["vc_type"], [constants.TELEMETRY_VC_EVENT_FAMILY]
+            )
+        )
+        if participant["vc_type"] == constants.VC_TYPE.silver:
+            participant["vc_extra_params"].append("--telemetry-endpoint=" + endpoint)
         participant["vc_extra_env_vars"] = with_telemetry_env_vars(
             participant["vc_extra_env_vars"], endpoint, node_id, vc_service_name
         )
+
+
+def telemetry_events_flag(client_type, families):
+    name = (
+        "--telemetryEvents"
+        if client_type == constants.CL_TYPE.lodestar
+        else "--telemetry-events"
+    )
+    return "{0}={1}".format(name, ",".join(families))
 
 
 def with_telemetry_env_vars(env_vars, endpoint, node_id, service_name):
@@ -3077,6 +3096,9 @@ def with_telemetry_env_vars(env_vars, endpoint, node_id, service_name):
     merged.setdefault("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT", endpoint)
     merged.setdefault("OTEL_SERVICE_NAME", service_name)
     merged.setdefault("OTEL_EXPORTER_OTLP_LOGS_PROTOCOL", "grpc")
+    # The bandwidth family is exported as metrics
+    merged.setdefault("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", endpoint)
+    merged.setdefault("OTEL_EXPORTER_OTLP_METRICS_PROTOCOL", "grpc")
     node_attribute = "eth.node.id=" + node_id
     existing = merged.get("OTEL_RESOURCE_ATTRIBUTES", "")
     merged["OTEL_RESOURCE_ATTRIBUTES"] = (

@@ -675,7 +675,7 @@ participants:
     # Where telemetry_events go; required when they are set
     # weaver: the weaver additional service (add weaver to additional_services)
     # xatu_sentry: this participant's xatu sentry (needs xatu_sentry_enabled and an image with
-    #   an OTLP receiver, e.g. ethpandaops/xatu:pq-devnet-1)
+    #   an OTLP receiver, e.g. ethpandaops/xatu:izar-v1.7.3)
     # or an OTLP/gRPC URL, e.g. http://otel-collector:4317
     # Defaults to ""
     telemetry_receiver: ""

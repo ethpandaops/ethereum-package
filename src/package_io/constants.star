@@ -131,10 +131,33 @@ WEAVER_SERVICE_NAME = "weaver"
 WEAVER_OTLP_GRPC_PORT = 4317
 WEAVER_ADMIN_PORT = 4320
 XATU_SENTRY_OTLP_GRPC_PORT = 4317
-TELEMETRY_EVENT_FAMILIES = ["pq", "cl"]
+TELEMETRY_EVENT_FAMILIES = [
+    "pq",
+    "cl",
+    "orbit",
+    "cl-attestation",
+    "cl-ptc",
+    "bandwidth",
+]
+# The only family that validator clients export
+TELEMETRY_VC_EVENT_FAMILY = "orbit"
 TELEMETRY_RECEIVER = struct(weaver="weaver", xatu_sentry="xatu_sentry")
-TELEMETRY_EVENTS_CL_TYPES = [CL_TYPE.lighthouse, CL_TYPE.prysm]
-TELEMETRY_EVENTS_VC_TYPES = [VC_TYPE.lighthouse]
+TELEMETRY_EVENTS_CL_TYPES = [
+    CL_TYPE.ethlambda,
+    CL_TYPE.grandine,
+    CL_TYPE.lighthouse,
+    CL_TYPE.lodestar,
+    CL_TYPE.nimbus,
+    CL_TYPE.prysm,
+    CL_TYPE.silver,
+    CL_TYPE.teku,
+]
+TELEMETRY_EVENTS_VC_TYPES = [
+    VC_TYPE.ethlambda,
+    VC_TYPE.lighthouse,
+    VC_TYPE.lodestar,
+    VC_TYPE.silver,
+]
 DEFAULT_ETHEREUM_GENESIS_GENERATOR_IMAGE = (
     "ethpandaops/ethereum-genesis-generator:6.2.13"
 )
