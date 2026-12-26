@@ -259,6 +259,10 @@ Common issues:
 - `disruptoor_params.config cannot be used together with disruptoor_params.partitions or disruptoor_params.shaping`: use either native Disruptoor state under `config` or the friendly `partitions` / `shaping` fields, not both.
 - A partition using only `components: [vc]` fails unless you set `scope` explicitly; the default partition scope is derived from EL/CL P2P traffic.
 
+### Telemetry events
+
+Participants can export [`eth.telemetry`](https://github.com/ethDreamer/pq-measurement-spec) events with `telemetry_events` and `telemetry_receiver`, and the `weaver` additional service checks them against the spec. See [docs/telemetry-events.md](./docs/telemetry-events.md).
+
 ## Configuration
 
 To configure the package behaviour, you can modify your `network_params.yaml` file. The full YAML schema that can be passed in is as follows with the defaults provided:
@@ -374,7 +378,8 @@ participants:
   # CL(Consensus Layer) Specific flags
     # The type of CL client that should be started
     # Valid values are nimbus, lighthouse, lodestar, teku, prysm, grandine, silver, and ethlambda
-    # silver supports only the mainnet preset, has no validator client of its own (defaults to a lighthouse VC)
+    # silver needs a `-minimal` image for the minimal preset, runs no validator client in the beacon node
+    # (defaults to a lighthouse VC; `vc_type: silver` runs silver's own, PQ-only validator client)
     # and needs `kurtosis run --privileged` for io_uring
     cl_type: lighthouse
 
@@ -480,8 +485,11 @@ participants:
 
   # VC (Validator Client) Specific flags
     # The type of validator client that should be used
-    # Valid values are nimbus, lighthouse, lodestar, teku, prysm, vero and ethlambda
+    # Valid values are nimbus, lighthouse, lodestar, teku, prysm, vero, ethlambda and silver
     # ( The prysm validator only works with a prysm CL client )
+    # ( silver signs PQ duties only: it needs `izar_fork_epoch: 0` and the mainnet preset, follows one beacon node,
+    #   and has no keymanager API or remote signer support. It reads the network's genesis.ssz, `xmss_cache_url`
+    #   and `vrf_state_url`. )
     # Defaults to matching the chosen CL client (cl_type)
     vc_type: ""
 
@@ -494,6 +502,8 @@ participants:
     # - teku: ethpandaops/teku:master
     # - vero: ghcr.io/serenita-org/vero:latest
     # - ethlambda: ghcr.io/lambdaclass/ethlambda:unstable
+    # - silver: ethpandaops/silver:main (on Izar, use an image that ships `silver-vc`,
+    #   such as ethpandaops/silver:orb-devnet-1)
     vc_image: ""
 
     # Path to a local VC binary to inject into the container (Docker only)
@@ -652,6 +662,24 @@ participants:
     # Defaults to null and then set to global xatu_sentry_enabled (false),
     # or to true when the xatu additional service is enabled
     xatu_sentry_enabled: null
+
+    # eth.telemetry event families to export over OTLP, e.g. [cl, orbit, cl-attestation]
+    # Adds --telemetry-events to the beacon node, and to the validator client if it supports it,
+    # plus OTEL_EXPORTER_OTLP_{LOGS,METRICS}_ENDPOINT, OTEL_EXPORTER_OTLP_{LOGS,METRICS}_PROTOCOL=grpc,
+    # OTEL_RESOURCE_ATTRIBUTES=eth.node.id=<index>-<cl_type>-<el_type> and
+    # OTEL_SERVICE_NAME=<kurtosis service name>; your own env vars win
+    # Supported by every beacon node but caplin and consensoor; docs/telemetry-events.md lists the
+    # families of each
+    # Defaults to [] (off)
+    telemetry_events: []
+
+    # Where telemetry_events go; required when they are set
+    # weaver: the weaver additional service (add weaver to additional_services)
+    # xatu_sentry: this participant's xatu sentry (needs xatu_sentry_enabled and an image with
+    #   an OTLP receiver, e.g. ethpandaops/xatu:izar-v1.7.3)
+    # or an OTLP/gRPC URL, e.g. http://otel-collector:4317
+    # Defaults to ""
+    telemetry_receiver: ""
 
     # Prometheus additional configuration for a given participant prometheus target.
     # Execution, beacon and validator client targets on prometheus will include this
@@ -959,6 +987,45 @@ network_params:
   # Base fee update fraction for Electra fork (default 5007716)
   base_fee_update_fraction_electra: 5007716
 
+  # Izar fork epoch (consensus-specs v1.7.3)
+  # Set to 0, with fulu, gloas and heze at 0, to start the network on Izar, the
+  # post-quantum fork: validators are identified by leanXMSS public keys, carry
+  # a VRF root and sign every duty with leanXMSS. Any other epoch is rejected,
+  # because a network that crosses into Izar needs PQ registrations. Changes
+  # the default images of dora and the genesis generator to ones that know Izar
+  # Defaults to 18446744073709551615
+  izar_fork_epoch: 18446744073709551615
+
+  # Leaves that the validators' leanXMSS keys are built over, and slots that
+  # their VRF keys are built over, as <first>:<last>, both included. A signature
+  # uses up a leaf, and a validator cannot propose after the last slot. More
+  # leaves or slots take longer to build: the time doubles when the range does.
+  # A key over another range is another key
+  # Default to "0:16383", which is 54 hours of 12-second slots
+  xmss_leaves: "0:16383"
+  vrf_slots: "0:16383"
+
+  # Validators in the core of the attesting set on Izar (CORE_SIZE)
+  # Defaults to 7168
+  core_size: 7168
+
+  # Validators in the orbit of the attesting set on Izar (ORBIT_SIZE)
+  # Defaults to 1024
+  orbit_size: 1024
+
+  # Key files that eth2-val-tools pq-keys (leanVM 0.25) built ahead of time, for
+  # networks with ranges or validator counts that take too long to build at
+  # launch. They must be for this mnemonic, network_id, xmss_leaves and vrf_slots.
+  # xmss_pubkey_url is the base URL that the genesis generator reads
+  # <mnemonic fingerprint>-<network_id>-validator.{json,bin} from.
+  # xmss_cache_url (.xmss) goes to consensoor, ethlambda, grandine, nimbus,
+  # prysm, silver and teku, and vrf_state_url (.vrf) to consensoor, ethlambda,
+  # grandine, nimbus and silver
+  # Default to "", which builds every key at launch
+  xmss_pubkey_url: ""
+  xmss_cache_url: ""
+  vrf_state_url: ""
+
   # Preset for the network
   # Default: "mainnet"
   # Options: "mainnet", "minimal"
@@ -1078,6 +1145,23 @@ network_params:
   # Defaults to 32 ETH
   validator_balance: 32
 
+  # Genesis balances drawn per tier, as <min>-<max>[:<weight>],... in ETH, e.g.
+  # "1000-2000:1,32-100:2". Validators are taken in mnemonic order in chunks of
+  # validator_balance_tier_chunk, the chunks are dealt to the tiers by weight
+  # and each validator gets a random whole multiple of the effective balance
+  # increment in its tier. A tier above the max effective balance of the
+  # withdrawal_type is refused, so balances above 32 ETH need "0x02"
+  # Defaults to "", which gives every validator validator_balance
+  validator_balance_tiers: ""
+
+  # Chunk size of validator_balance_tiers
+  # Defaults to 0, which leaves it to the genesis generator (25)
+  validator_balance_tier_chunk: 0
+
+  # Seed of the validator_balance_tiers balances
+  # Defaults to "", which derives it from the genesis fork version
+  validator_balance_seed: ""
+
   # Minimum number of epochs for data column sidecars requests
   # Defaults to 4096
   min_epochs_for_data_column_sidecars_requests: 4096
@@ -1135,6 +1219,7 @@ additional_services:
   - trueblocks
   - tx_fuzz
   - xatu
+  - weaver
 
 # Configuration place for blockscout explorer - https://github.com/blockscout/blockscout
 blockscout_params:
@@ -1381,6 +1466,12 @@ zkboost_params:
   # RUST_LOG defaults to "info,zkboost=debug" if not set; other vars pass through unchanged.
   env:
     RUST_LOG: "info,zkboost=debug"
+
+# Weaver live-check, the telemetry_receiver for `weaver` in additional_services
+weaver_params:
+  image: otel/weaver:v0.28.0
+  # Registry to check against: git URL with optional @<ref> and [<sub-folder>], or archive URL
+  registry: "https://github.com/ethDreamer/pq-measurement-spec.git@90c99625547d6d0d411662acff952350d48068a4[registry]"
 
 # Configuration place for tempo tracing backend
 tempo_params:
@@ -2569,6 +2660,7 @@ spin up a 4-node devnet with geth+lighthouse and reth+prysm with assertoor stabi
 ```
 
 The skill provides:
+
 - Configuration generation for multi-client devnets
 - A reference tool (`kurtosis-ref.sh`) for looking up supported clients, parameters, fork epochs, MEV options, and CI test examples
 - Templates for common setups (mixed clients, custom images, observer nodes, MEV infrastructure)

@@ -29,6 +29,11 @@ def get_config(
     otel_otlp_grpc_url=None,
     vc_binary_artifact=None,
 ):
+    if network_params.izar_fork_epoch != constants.FAR_FUTURE_EPOCH:
+        fail(
+            "nimbus has no separate validator client on Izar, so set use_separate_vc: false"
+        )
+
     validator_keys_dirpath = ""
     validator_secrets_dirpath = ""
     if node_keystore_files != None:
@@ -94,12 +99,12 @@ def get_config(
     )
 
     ports = {}
-    ports.update(vc_shared.VALIDATOR_CLIENT_USED_PORTS)
+    ports.update(vc_shared.used_ports(network_params))
 
     if keymanager_enabled:
         files[constants.KEYMANAGER_MOUNT_PATH_ON_CLIENTS] = keymanager_file
         cmd.extend(keymanager_api_cmd)
-        ports.update(vc_shared.VALIDATOR_KEYMANAGER_USED_PORTS)
+        ports.update(vc_shared.used_ports(network_params, keymanager_enabled=True))
         public_ports.update(
             shared_utils.get_port_specs(public_keymanager_port_assignment)
         )

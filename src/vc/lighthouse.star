@@ -6,6 +6,8 @@ vc_shared = import_module("./vc_shared.star")
 RUST_BACKTRACE_ENVVAR_NAME = "RUST_BACKTRACE"
 RUST_FULL_BACKTRACE_KEYWORD = "full"
 
+IZAR_KEYS_DIRPATH = "/data/pq-keys"
+
 
 def get_config(
     plan,
@@ -87,6 +89,25 @@ def get_config(
         cmd.append("--telemetry-collector-url={}".format(telemetry_url))
         cmd.append("--telemetry-service-name={}".format(service_name))
 
+    if network_params.izar_fork_epoch != constants.FAR_FUTURE_EPOCH:
+        # The key files of eth2-val-tools pq-keys, with keys/ and secrets/ beside
+        # them. Lighthouse keeps its own validators-dir apart from these.
+        cmd = [
+            param
+            for param in cmd
+            if not param.startswith(("--validators-dir=", "--secrets-dir="))
+        ]
+        cmd.extend(
+            [
+                "--datadir=/data/lighthouse-vc",
+                "--izar-key-package=$(ls {0}/*-validator.json)".format(
+                    IZAR_KEYS_DIRPATH
+                ),
+                # The keys are new. Leaf 0 is kept for the registration proof.
+                "--xmss-leaf-counter-start=1",
+            ]
+        )
+
     if len(participant.vc_extra_params):
         cmd.extend([param for param in participant.vc_extra_params])
 
@@ -108,11 +129,11 @@ def get_config(
     )
 
     ports = {}
-    ports.update(vc_shared.VALIDATOR_CLIENT_USED_PORTS)
+    ports.update(vc_shared.used_ports(network_params))
 
     if keymanager_enabled:
         cmd.extend(keymanager_api_cmd)
-        ports.update(vc_shared.VALIDATOR_KEYMANAGER_USED_PORTS)
+        ports.update(vc_shared.used_ports(network_params, keymanager_enabled=True))
         public_ports.update(
             shared_utils.get_port_specs(public_keymanager_port_assignment)
         )
@@ -134,13 +155,35 @@ def get_config(
         "node_selectors": node_selectors,
     }
 
-    vc_shared.apply_binary_override(
-        config_args,
-        cmd,
-        vc_binary_artifact,
-        "/usr/local/bin/lighthouse",
-        "lighthouse",
-    )
+    if network_params.izar_fork_epoch != constants.FAR_FUTURE_EPOCH:
+        # It locks the keystores, so they must be writable
+        setup_cmds = [
+            "mkdir -p /data",
+            "cp -r {0} {1}".format(
+                shared_utils.path_join(
+                    constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER,
+                    node_keystore_files.pq_keys_relative_dirpath,
+                ),
+                IZAR_KEYS_DIRPATH,
+            ),
+        ]
+        if vc_binary_artifact != None:
+            files["/opt/bin"] = vc_binary_artifact.artifact
+            setup_cmds.append(
+                "cp /opt/bin/{0} /usr/local/bin/lighthouse".format(
+                    vc_binary_artifact.filename
+                )
+            )
+        config_args["entrypoint"] = ["sh", "-c"]
+        config_args["cmd"] = [" && ".join(setup_cmds + ["exec " + " ".join(cmd)])]
+    else:
+        vc_shared.apply_binary_override(
+            config_args,
+            cmd,
+            vc_binary_artifact,
+            "/usr/local/bin/lighthouse",
+            "lighthouse",
+        )
 
     vc_shared.apply_resource_limits(config_args, participant)
     return ServiceConfig(**config_args)

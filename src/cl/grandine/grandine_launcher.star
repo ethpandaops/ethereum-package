@@ -130,6 +130,8 @@ def get_beacon_config(
     else:
         used_ports = shared_utils.get_port_specs(used_port_assignments)
 
+    is_izar = network_params.izar_fork_epoch != constants.FAR_FUTURE_EPOCH
+
     cmd = [
         GRANDINE_ENTRYPOINT_COMMAND,
         "--network={0}".format(
@@ -163,7 +165,8 @@ def get_beacon_config(
     ]
     validator_default_cmd = [
         "--keystore-dir=" + validator_keys_dirpath,
-        "--keystore-password-file=" + validator_secrets_dirpath,
+        ("--keystore-password-dir=" if is_izar else "--keystore-password-file=")
+        + validator_secrets_dirpath,
         "--suggested-fee-recipient=" + constants.VALIDATING_REWARDS_ACCOUNT,
     ]
 
@@ -208,6 +211,21 @@ def get_beacon_config(
         bootnode_enr_override,
     )
 
+    runs_validator = node_keystore_files != None and not participant.use_separate_vc
+
+    if is_izar:
+        validator_default_cmd.extend(
+            [
+                "--xmss-leaves=" + network_params.xmss_leaves,
+                "--vrf-slots=" + network_params.vrf_slots,
+            ]
+        )
+        if runs_validator and network_params.vrf_state_url != "":
+            cmd.append("--vrf-state-url=" + network_params.vrf_state_url)
+
+        if runs_validator and network_params.xmss_cache_url != "":
+            cmd.append("--xmss-cache-url=" + network_params.xmss_cache_url)
+
     if len(participant.cl_extra_params) > 0:
         # we do the list comprehension as the default participant.extra_params is a proto repeated string
         cmd.extend([param for param in participant.cl_extra_params])
@@ -218,7 +236,7 @@ def get_beacon_config(
     if el_context != None:
         files[constants.JWT_MOUNTPOINT_ON_CLIENTS] = launcher.jwt_file
 
-    if node_keystore_files != None and not participant.use_separate_vc:
+    if runs_validator:
         cmd.extend(validator_default_cmd)
         files[
             constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER

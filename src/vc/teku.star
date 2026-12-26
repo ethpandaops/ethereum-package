@@ -82,6 +82,16 @@ def get_config(
             ]
         )
 
+    if network_params.izar_fork_epoch != constants.FAR_FUTURE_EPOCH:
+        cmd.extend(
+            [
+                "--xmss-leaves=" + network_params.xmss_leaves,
+                "--vrf-slots=" + network_params.vrf_slots,
+            ]
+        )
+        if network_params.xmss_cache_url != "":
+            cmd.append("--xmss-cache-url=" + network_params.xmss_cache_url)
+
     keymanager_api_cmd = [
         "--validator-api-enabled=true",
         "--validator-api-host-allowlist=*",
@@ -106,12 +116,12 @@ def get_config(
     )
 
     ports = {}
-    ports.update(vc_shared.VALIDATOR_CLIENT_USED_PORTS)
+    ports.update(vc_shared.used_ports(network_params))
 
     if keymanager_enabled:
         files[constants.KEYMANAGER_MOUNT_PATH_ON_CLIENTS] = keymanager_file
         cmd.extend(keymanager_api_cmd)
-        ports.update(vc_shared.VALIDATOR_KEYMANAGER_USED_PORTS)
+        ports.update(vc_shared.used_ports(network_params, keymanager_enabled=True))
         public_ports.update(
             shared_utils.get_port_specs(public_keymanager_port_assignment)
         )

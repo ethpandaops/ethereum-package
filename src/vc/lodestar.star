@@ -60,7 +60,27 @@ def get_config(
         "--disableKeystoresThreadPool",
     ]
 
-    if remote_signer_context == None:
+    is_pq = network_params.izar_fork_epoch != constants.FAR_FUTURE_EPOCH
+
+    if remote_signer_context == None and is_pq:
+        cmd.extend(
+            [
+                "--pq.keystoresDir="
+                + shared_utils.path_join(
+                    constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER,
+                    node_keystore_files.teku_keys_relative_dirpath,
+                ),
+                "--pq.secretsDir="
+                + shared_utils.path_join(
+                    constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER,
+                    node_keystore_files.teku_secrets_relative_dirpath,
+                ),
+                "--pq.xmssLeaves=" + network_params.xmss_leaves,
+                "--pq.vrfSlots=" + network_params.vrf_slots,
+                "--pq.initLeafRecords",
+            ]
+        )
+    elif remote_signer_context == None:
         cmd.extend(
             [
                 "--keystoresDir=" + validator_keys_dirpath,
@@ -101,12 +121,12 @@ def get_config(
     )
 
     ports = {}
-    ports.update(vc_shared.VALIDATOR_CLIENT_USED_PORTS)
+    ports.update(vc_shared.used_ports(network_params))
 
     if keymanager_enabled:
         files[constants.KEYMANAGER_MOUNT_PATH_ON_CLIENTS] = keymanager_file
         cmd.extend(keymanager_api_cmd)
-        ports.update(vc_shared.VALIDATOR_KEYMANAGER_USED_PORTS)
+        ports.update(vc_shared.used_ports(network_params, keymanager_enabled=True))
         public_ports.update(
             shared_utils.get_port_specs(public_keymanager_port_assignment)
         )

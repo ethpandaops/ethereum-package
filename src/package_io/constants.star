@@ -34,6 +34,7 @@ VC_TYPE = struct(
     grandine="grandine",
     consensoor="consensoor",
     ethlambda="ethlambda",
+    silver="silver",
 )
 
 REMOTE_SIGNER_TYPE = struct(web3signer="web3signer")
@@ -109,6 +110,14 @@ BUILDOOR_MEV_TYPE = "buildoor"
 BUILDOOR_SERVICE_NAME = "buildoor"
 BUILDOOR_API_PORT = 8080
 DEFAULT_DORA_IMAGE = "ethpandaops/dora:master"
+# Defaults on Izar until Dora and the genesis generator release their Izar support
+DEFAULT_DORA_IZAR_IMAGE = "ethpandaops/dora:pk910-izar-v1.7.0-latest"
+DEFAULT_ETHEREUM_GENESIS_GENERATOR_IZAR_IMAGE = (
+    "ghcr.io/ethpandaops/ethereum-genesis-generator:master"
+)
+DEFAULT_NETWORK_ID = "3151908"
+DEFAULT_XMSS_LEAVES = "0:16383"
+DEFAULT_VRF_SLOTS = "0:16383"
 DEFAULT_CHECKPOINTZ_IMAGE = "ethpandaops/checkpointz:latest"
 DEFAULT_SPAMOOR_IMAGE = "ethpandaops/spamoor:master"
 DEFAULT_DISRUPTOOR_IMAGE = "ethpandaops/disruptoor:latest"
@@ -116,6 +125,39 @@ DEFAULT_SLASHOOR_IMAGE = "ethpandaops/slashoor:latest"
 DEFAULT_ASSERTOOR_IMAGE = "ethpandaops/assertoor:master"
 DEFAULT_SNOOPER_IMAGE = "ethpandaops/rpc-snooper:latest"
 DEFAULT_BOOTNODOOR_IMAGE = "ethpandaops/bootnodoor:latest"
+DEFAULT_WEAVER_IMAGE = "otel/weaver:v0.28.0"
+DEFAULT_WEAVER_REGISTRY = "https://github.com/ethDreamer/pq-measurement-spec.git@90c99625547d6d0d411662acff952350d48068a4[registry]"
+WEAVER_SERVICE_NAME = "weaver"
+WEAVER_OTLP_GRPC_PORT = 4317
+WEAVER_ADMIN_PORT = 4320
+XATU_SENTRY_OTLP_GRPC_PORT = 4317
+TELEMETRY_EVENT_FAMILIES = [
+    "pq",
+    "cl",
+    "orbit",
+    "cl-attestation",
+    "cl-ptc",
+    "bandwidth",
+]
+# The only family that validator clients export
+TELEMETRY_VC_EVENT_FAMILY = "orbit"
+TELEMETRY_RECEIVER = struct(weaver="weaver", xatu_sentry="xatu_sentry")
+TELEMETRY_EVENTS_CL_TYPES = [
+    CL_TYPE.ethlambda,
+    CL_TYPE.grandine,
+    CL_TYPE.lighthouse,
+    CL_TYPE.lodestar,
+    CL_TYPE.nimbus,
+    CL_TYPE.prysm,
+    CL_TYPE.silver,
+    CL_TYPE.teku,
+]
+TELEMETRY_EVENTS_VC_TYPES = [
+    VC_TYPE.ethlambda,
+    VC_TYPE.lighthouse,
+    VC_TYPE.lodestar,
+    VC_TYPE.silver,
+]
 DEFAULT_ETHEREUM_GENESIS_GENERATOR_IMAGE = (
     "ethpandaops/ethereum-genesis-generator:6.2.13"
 )
@@ -156,6 +198,7 @@ ELECTRA_FORK_VERSION = "0x60000038"
 FULU_FORK_VERSION = "0x70000038"
 GLOAS_FORK_VERSION = "0x80000038"
 HEZE_FORK_VERSION = "0x90000038"
+IZAR_FORK_VERSION = "0xa0000038"
 
 FAR_FUTURE_EPOCH = 18446744073709551615
 

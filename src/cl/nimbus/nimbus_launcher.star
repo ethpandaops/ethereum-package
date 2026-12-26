@@ -27,6 +27,9 @@ BEACON_NODE_ENTRYPOINT = "/home/user/nimbus-eth2/build/nimbus_beacon_node"
 BEACON_METRICS_PATH = "/metrics"
 
 VALIDATOR_KEYS_MOUNTPOINT_ON_CLIENTS = "/data/nimbus/validator-keys"
+
+IZAR_KEYS_DIRPATH = "/tmp/validators"
+IZAR_SECRETS_DIRPATH = "/tmp/secrets"
 # ---------------------------------- Genesis Files ----------------------------------
 
 # Nimbus needs write access to the validator keys/secrets directories, and b/c the module container runs as root
@@ -188,6 +191,19 @@ def get_beacon_config(
         "--metrics-port={0}".format(BEACON_METRICS_PORT_NUM),
     ]
 
+    is_izar = network_params.izar_fork_epoch != constants.FAR_FUTURE_EPOCH
+    validator_setup_cmd = ""
+    if is_izar:
+        # Nimbus writes next to the keystores and refuses ones that others can read
+        validator_setup_cmd = "umask 077 && cp -r --no-preserve=mode {0} {1} && cp -r --no-preserve=mode {2} {3} && ".format(
+            validator_keys_dirpath,
+            IZAR_KEYS_DIRPATH,
+            validator_secrets_dirpath,
+            IZAR_SECRETS_DIRPATH,
+        )
+        validator_keys_dirpath = IZAR_KEYS_DIRPATH
+        validator_secrets_dirpath = IZAR_SECRETS_DIRPATH
+
     validator_default_cmd = [
         "--validators-dir=" + validator_keys_dirpath,
         "--secrets-dir=" + validator_secrets_dirpath,
@@ -239,6 +255,22 @@ def get_beacon_config(
                 for ctx in bootnode_contexts[: constants.MAX_ENR_ENTRIES]:
                     cmd.append("--bootstrap-node=" + ctx.enr)
 
+    if is_izar:
+        validator_default_cmd.extend(
+            [
+                "--pq-xmss-leaves=" + network_params.xmss_leaves,
+                "--pq-vrf-slots=" + network_params.vrf_slots,
+            ]
+        )
+        if network_params.vrf_state_url != "":
+            validator_default_cmd.append(
+                "--vrf-state-url=" + network_params.vrf_state_url
+            )
+        if network_params.xmss_cache_url != "":
+            validator_default_cmd.append(
+                "--xmss-cache-url=" + network_params.xmss_cache_url
+            )
+
     if len(participant.cl_extra_params) > 0:
         cmd.extend([param for param in participant.cl_extra_params])
 
@@ -248,7 +280,8 @@ def get_beacon_config(
     if el_context != None:
         files[constants.JWT_MOUNTPOINT_ON_CLIENTS] = launcher.jwt_file
 
-    if node_keystore_files != None and not participant.use_separate_vc:
+    runs_validator = node_keystore_files != None and not participant.use_separate_vc
+    if runs_validator:
         cmd.extend(validator_default_cmd)
         files[
             VALIDATOR_KEYS_MOUNTPOINT_ON_CLIENTS
@@ -288,7 +321,7 @@ def get_beacon_config(
     if cl_binary_artifact != None:
         files["/opt/bin"] = cl_binary_artifact.artifact
 
-    cmd_str = " ".join(cmd)
+    cmd_str = (validator_setup_cmd if runs_validator else "") + " ".join(cmd)
     # Add binary copy prefix if injected
     if cl_binary_artifact != None:
         cmd_str = (
