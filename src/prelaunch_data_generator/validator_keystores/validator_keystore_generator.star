@@ -26,6 +26,7 @@ TEKU_KEYS_DIRNAME = "teku-keys"
 TEKU_SECRETS_DIRNAME = "teku-secrets"
 
 PQ_KEYS_DIRNAME = "pq-keys"
+PUBLISHED_PQ_KEYS_DIRPATH = "/published-pq-keys"
 
 KEYSTORE_GENERATION_FINISHED_FILEPATH_FORMAT = "/tmp/keystores_generated-{0}-{1}"
 
@@ -125,7 +126,51 @@ def pq_keystores_cmd(mnemonic, pq_keys, output_dirpath, start_index, stop_index)
         RAW_KEYS_DIRNAME,
         RAW_SECRETS_DIRNAME,
     )
-    return generate_cmd + " && " + layouts_cmd
+    cmds = [generate_cmd, layouts_cmd]
+    if pq_keys.xmss_cache_url != "":
+        # pq-keys builds no key that is in its output directory already, so with the
+        # published records in place it only writes the keystores
+        cmds.insert(
+            0,
+            "mkdir -p {0} && cp {1}/*.json {0}/ && for file in {1}/*.bin {1}/*.xmss {1}/*.vrf; do dd if=$file of={0}/$(basename $file) bs=$(($(stat -c %s $file) / {2})) skip={3} seek={3} count={4} conv=notrunc status=none || exit 1; done".format(
+                pq_dirpath,
+                PUBLISHED_PQ_KEYS_DIRPATH,
+                pq_keys.validator_count,
+                start_index,
+                stop_index - start_index,
+            ),
+        )
+    return " && ".join(cmds)
+
+
+# Downloads the published key files next to xmss_cache_url, as far as the validators of
+# the network go. Every file has one record of a fixed size per validator.
+def fetch_published_pq_keys(plan, pq_keys):
+    if pq_keys == None or pq_keys.xmss_cache_url == "":
+        return {}
+    base_url = pq_keys.xmss_cache_url.removesuffix(".xmss")
+    result = plan.run_sh(
+        name="fetch-pq-keys",
+        description="Downloading the published PQ keys of {0} validators".format(
+            pq_keys.validator_count
+        ),
+        run="""set -eu
+mkdir -p /keys && cd /keys
+size() {{ curl -fsSIL --retry 5 "$1" | tr -d '\r' | awk 'tolower($1) == "content-length:" {{ size = $2 }} END {{ print size }}'; }}
+curl -fsSL --retry 5 -O {0}.json
+keys=$(($(size {0}.bin) / 80))
+[ $keys -ge {2} ] || {{ echo "{0} has $keys keys, the network has {2} validators"; exit 1; }}
+for ext in bin xmss vrf; do
+  bytes=$(($(size {0}.$ext) / keys * {2}))
+  curl -fsSL --retry 5 -r 0-$((bytes - 1)) -O {0}.$ext
+  [ $(stat -c %s {1}.$ext) -eq $bytes ] || {{ echo "{0}.$ext: the server ignored the range"; exit 1; }}
+done""".format(
+            base_url, base_url.split("/")[-1], pq_keys.validator_count
+        ),
+        store=[StoreSpec(src="/keys/*", name="published-pq-keys")],
+        wait="30m",
+    )
+    return {PUBLISHED_PQ_KEYS_DIRPATH: result.files_artifacts[0]}
 
 
 def new_node_keystore_files(artifact_name, base_dirname_in_artifact, pq_keys):
@@ -150,7 +195,7 @@ def generate_validator_keystores(
 ):
     service_name = launch_prelaunch_data_generator(
         plan,
-        {},
+        fetch_published_pq_keys(plan, pq_keys),
         "cl-validator-keystore",
         docker_cache_params,
         ETH_VAL_TOOLS_IMAGE if pq_keys == None else ETH_VAL_TOOLS_IZAR_IMAGE,
@@ -282,7 +327,7 @@ def generate_validator_keystores_in_parallel(
 ):
     service_names = launch_prelaunch_data_generator_parallel(
         plan,
-        {},
+        fetch_published_pq_keys(plan, pq_keys),
         ["cl-validator-keystore-" + str(idx) for idx in range(0, len(participants))],
         docker_cache_params,
         ETH_VAL_TOOLS_IMAGE if pq_keys == None else ETH_VAL_TOOLS_IZAR_IMAGE,

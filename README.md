@@ -488,8 +488,7 @@ participants:
     # Valid values are nimbus, lighthouse, lodestar, teku, prysm, vero, ethlambda and silver
     # ( The prysm validator only works with a prysm CL client )
     # ( silver signs PQ duties only: it needs `izar_fork_epoch: 0` and the mainnet preset, follows one beacon node,
-    #   and has no keymanager API or remote signer support. It reads the network's genesis.ssz, `xmss_cache_url`
-    #   and `vrf_state_url`. )
+    #   and has no keymanager API or remote signer support. It reads the network's genesis.ssz. )
     # Defaults to matching the chosen CL client (cl_type)
     vc_type: ""
 
@@ -998,12 +997,14 @@ network_params:
 
   # Leaves that the validators' leanXMSS keys are built over, and slots that
   # their VRF keys are built over, as <first>:<last>, both included. A signature
-  # uses up a leaf, and a validator cannot propose after the last slot. More
-  # leaves or slots take longer to build: the time doubles when the range does.
-  # A key over another range is another key
-  # Default to "0:16383", which is 54 hours of 12-second slots
-  xmss_leaves: "0:16383"
-  vrf_slots: "0:16383"
+  # uses up a leaf, and a validator cannot propose after the last slot. A key
+  # over another range is another key
+  # Default to "", which is "0:1048575", 145 days of 12-second slots, for a
+  # network on the published keys (see xmss_pubkey_url), and "0:16383", 54
+  # hours, for one that builds its keys at launch. Building takes twice as long
+  # when the range doubles
+  xmss_leaves: ""
+  vrf_slots: ""
 
   # Validators in the core of the attesting set on Izar (CORE_SIZE)
   # Defaults to 7168
@@ -1013,15 +1014,19 @@ network_params:
   # Defaults to 1024
   orbit_size: 1024
 
-  # Key files that eth2-val-tools pq-keys (leanVM 0.25) built ahead of time, for
-  # networks with ranges or validator counts that take too long to build at
-  # launch. They must be for this mnemonic, network_id, xmss_leaves and vrf_slots.
-  # xmss_pubkey_url is the base URL that the genesis generator reads
-  # <mnemonic fingerprint>-<network_id>-validator.{json,bin} from.
-  # xmss_cache_url (.xmss) goes to consensoor, ethlambda, grandine, nimbus,
-  # prysm, silver and teku, and vrf_state_url (.vrf) to consensoor, ethlambda,
-  # grandine, nimbus and silver
-  # Default to "", which builds every key at launch
+  # Key files that eth2-val-tools pq-keys (leanVM 0.25) built ahead of time, so
+  # that no key is built at launch. They must be for this mnemonic, network_id,
+  # xmss_leaves and vrf_slots, and lie in one directory under the names that
+  # pq-keys gave them: <mnemonic fingerprint>-<network_id>-validator.{json,bin,xmss,vrf}.
+  # The server must support range requests.
+  # xmss_pubkey_url is the URL of the directory, for the genesis generator.
+  # xmss_cache_url is the URL of the .xmss file, vrf_state_url that of the .vrf
+  # file, for the clients. The keystores are written from the files next to
+  # xmss_cache_url
+  # Default to "", which uses the first 65536 keys of the default mnemonic, on
+  # https://pq-keys.ethpandaops.io, if the network has the default mnemonic,
+  # network_id and ranges and no builders or additional_mnemonics. Any other
+  # network builds its keys at launch
   xmss_pubkey_url: ""
   xmss_cache_url: ""
   vrf_state_url: ""

@@ -17,6 +17,13 @@ CL_GENESIS_DATA_GENERATION_TIME = 5
 CL_NODE_STARTUP_TIME = 5
 
 
+def sum_validators(participants):
+    count = 0
+    for participant in participants:
+        count += participant.validator_count
+    return count
+
+
 def launch(
     plan, network_params, args_with_right_defaults, parallel_keystore_generation
 ):
@@ -29,6 +36,8 @@ def launch(
             chain_id=network_params.network_id,
             xmss_leaves=network_params.xmss_leaves,
             vrf_slots=network_params.vrf_slots,
+            xmss_cache_url=network_params.xmss_cache_url,
+            validator_count=sum_validators(args_with_right_defaults.participants),
         )
     if not parallel_keystore_generation:
         validator_data = validator_keystores.generate_validator_keystores(

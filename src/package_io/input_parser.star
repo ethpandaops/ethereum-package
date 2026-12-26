@@ -579,6 +579,22 @@ def input_parser(plan, input_args):
             result["ethereum_genesis_generator_params"][
                 "image"
             ] = constants.DEFAULT_ETHEREUM_GENESIS_GENERATOR_IZAR_IMAGE
+        if can_use_published_pq_keys(result):
+            published = constants.PUBLISHED_PQ_KEYS
+            files_url = "{0}/{1}".format(published.dir_url, published.name)
+            result["network_params"].update(
+                {
+                    "xmss_leaves": published.xmss_leaves,
+                    "vrf_slots": published.vrf_slots,
+                    "xmss_pubkey_url": published.dir_url,
+                    "xmss_cache_url": files_url + ".xmss",
+                    "vrf_state_url": files_url + ".vrf",
+                }
+            )
+    if result["network_params"]["xmss_leaves"] == "":
+        result["network_params"]["xmss_leaves"] = constants.DEFAULT_XMSS_LEAVES
+    if result["network_params"]["vrf_slots"] == "":
+        result["network_params"]["vrf_slots"] = constants.DEFAULT_VRF_SLOTS
 
     if result["network_params"]["fulu_fork_epoch"] != 0:
         for bpo_key in [
@@ -1937,6 +1953,30 @@ def parse_network_params(plan, input_args):
     return result
 
 
+# Whether the published key files hold the keys of every validator of the network, and
+# the user asked for no other keys. Builders and additional mnemonics have keys that
+# are not in the files.
+def can_use_published_pq_keys(result):
+    network_params = result["network_params"]
+    published = constants.PUBLISHED_PQ_KEYS
+    validator_count = 0
+    for participant in result["participants"]:
+        validator_count += participant["validator_count"]
+    return (
+        network_params["network"] == constants.NETWORK_NAME.kurtosis
+        and network_params["preregistered_validator_keys_mnemonic"]
+        == constants.DEFAULT_MNEMONIC
+        and network_params["network_id"] == constants.DEFAULT_NETWORK_ID
+        and len(network_params["additional_mnemonics"]) == 0
+        and validator_count <= published.count
+        and network_params["xmss_leaves"] in ["", published.xmss_leaves]
+        and network_params["vrf_slots"] in ["", published.vrf_slots]
+        and network_params["xmss_pubkey_url"] == ""
+        and network_params["xmss_cache_url"] == ""
+        and network_params["vrf_state_url"] == ""
+    )
+
+
 def get_client_log_level_or_default(
     participant_log_level, global_log_level, client_log_levels
 ):
@@ -2058,8 +2098,8 @@ def default_network_params():
         "heze_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "izar_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "xmss_pubkey_url": "",
-        "xmss_leaves": constants.DEFAULT_XMSS_LEAVES,
-        "vrf_slots": constants.DEFAULT_VRF_SLOTS,
+        "xmss_leaves": "",
+        "vrf_slots": "",
         "core_size": 7168,
         "orbit_size": 1024,
         "vrf_state_url": "",
@@ -2157,8 +2197,8 @@ def default_minimal_network_params():
         "heze_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "izar_fork_epoch": constants.FAR_FUTURE_EPOCH,
         "xmss_pubkey_url": "",
-        "xmss_leaves": constants.DEFAULT_XMSS_LEAVES,
-        "vrf_slots": constants.DEFAULT_VRF_SLOTS,
+        "xmss_leaves": "",
+        "vrf_slots": "",
         "core_size": 7168,
         "orbit_size": 1024,
         "vrf_state_url": "",

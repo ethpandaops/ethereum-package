@@ -73,7 +73,8 @@ def get_config(
         "--beacon-node=" + beacon_http_urls[0],
         "--keystores-dir=" + validator_keys_dirpath,
         "--secrets-dir=" + validator_secrets_dirpath,
-        "--key-ranges=$(ls {0}/*-validator.json)".format(
+        # The .json, .bin and .vrf files are read from beside this one
+        "--xmss-cache-url=$(ls {0}/*-validator.xmss)".format(
             shared_utils.path_join(
                 constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER,
                 node_keystore_files.pq_keys_relative_dirpath,
@@ -89,10 +90,6 @@ def get_config(
 
     if network_params.gas_limit > 0:
         cmd.append("--gas-limit={0}".format(network_params.gas_limit))
-    if network_params.xmss_cache_url != "":
-        cmd.append("--xmss-cache-url=" + network_params.xmss_cache_url)
-    if network_params.vrf_state_url != "":
-        cmd.append("--vrf-state-url=" + network_params.vrf_state_url)
 
     if len(participant.vc_extra_params) > 0:
         cmd.extend([param for param in participant.vc_extra_params])
