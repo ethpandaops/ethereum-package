@@ -78,20 +78,16 @@ def get_config(
             )
         )
     elif network_params.izar_fork_epoch != constants.FAR_FUTURE_EPOCH:
-        # ethlambda writes next to the keystores, and loads only key files that name
-        # leanVM 0.26, whose keys are the same as those of 0.25
+        # ethlambda writes next to the keystores
         validators_dirpath = shared_utils.path_join(IZAR_KEYS_DIRPATH, "keys")
-        setup_cmds.extend(
-            [
-                "cp -r {0} {1}".format(
-                    shared_utils.path_join(
-                        constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER,
-                        node_keystore_files.pq_keys_relative_dirpath,
-                    ),
-                    IZAR_KEYS_DIRPATH,
+        setup_cmds.append(
+            "cp -r {0} {1}".format(
+                shared_utils.path_join(
+                    constants.VALIDATOR_KEYS_DIRPATH_ON_SERVICE_CONTAINER,
+                    node_keystore_files.pq_keys_relative_dirpath,
                 ),
-                "sed -i s/0.25/0.26/ {0}/*-validator.json".format(IZAR_KEYS_DIRPATH),
-            ]
+                IZAR_KEYS_DIRPATH,
+            )
         )
 
     cmd = [
