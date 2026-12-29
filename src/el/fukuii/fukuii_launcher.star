@@ -243,11 +243,14 @@ def get_config(
         "-Dfukuii.blockchains.network=hive",
         "-Dlogging.logs-level={0}".format(log_level),
         "-Dfukuii.network.rpc.http.enabled=true",
+        # Plaintext on a non-loopback interface needs the explicit opt-in, or fukuii refuses to start.
         "-Dfukuii.network.rpc.http.interface=0.0.0.0",
+        "-Dfukuii.network.rpc.http.allow-insecure-bind=true",
         "-Dfukuii.network.rpc.http.port={0}".format(RPC_PORT_NUM),
         "-Dfukuii.network.rpc.apis=eth,web3,net,debug,txpool,admin",
         "-Dfukuii.network.engine-api.enabled=true",
         "-Dfukuii.network.engine-api.interface=0.0.0.0",
+        "-Dfukuii.network.engine-api.allow-insecure-bind=true",
         "-Dfukuii.network.engine-api.port={0}".format(ENGINE_RPC_PORT_NUM),
         "-Dfukuii.network.engine-api.jwt-secret-path="
         + constants.JWT_MOUNT_PATH_ON_CONTAINER,
@@ -261,6 +264,8 @@ def get_config(
         "-Dfukuii.network.discovery.host=" + constants.PRIVATE_IP_ADDRESS_PLACEHOLDER,
         "-Dfukuii.network.discovery.discovery-enabled=true",
         "-Dfukuii.metrics.enabled=true",
+        "-Dfukuii.metrics.interface=0.0.0.0",
+        "-Dfukuii.metrics.allow-insecure-bind=true",
         "-Dfukuii.metrics.port={0}".format(METRICS_PORT_NUM),
     ]
 
