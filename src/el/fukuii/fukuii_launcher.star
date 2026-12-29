@@ -57,7 +57,7 @@ jq 'def tohex: if . == 0 then "0x0" else "0x" + ([recurse(if . >= 16 then (. / 1
     code: .value.code, nonce: .value.nonce, storage: .value.storage} | with_entries(select(.value != null)))}) | from_entries)
 } | with_entries(select(.value != null))' "$G" > "$OUT/genesis.json"
 
-KNOWN='chainId homesteadBlock eip150Block eip155Block eip158Block byzantiumBlock constantinopleBlock petersburgBlock istanbulBlock muirGlacierBlock berlinBlock londonBlock arrowGlacierBlock grayGlacierBlock mergeNetsplitBlock terminalTotalDifficulty terminalTotalDifficultyPassed shanghaiTime cancunTime pragueTime osakaTime bpo1Time bpo2Time amsterdamTime depositContractAddress blobSchedule ethash daoForkSupport'
+KNOWN='chainId homesteadBlock eip150Block eip155Block eip158Block byzantiumBlock constantinopleBlock petersburgBlock istanbulBlock muirGlacierBlock berlinBlock londonBlock arrowGlacierBlock grayGlacierBlock mergeNetsplitBlock terminalTotalDifficulty terminalTotalDifficultyPassed shanghaiTime cancunTime pragueTime osakaTime bpo1Time bpo2Time bpo3Time bpo4Time bpo5Time amsterdamTime bogotaTime depositContractAddress blobSchedule ethash daoForkSupport'
 for k in $(jq -r '.config | keys[]' "$G"); do
   case " $KNOWN " in
     *" $k "*) ;;
@@ -69,11 +69,6 @@ done
 # A fork scheduled at or past 2^63 is the generator's "never" (a far-future epoch); fukuii
 # reads fork times as signed 64-bit, so leave it unset rather than pass an overflowing value.
 get() { jq -r --arg k "$1" '.config[$k] // empty | if type == "number" and . >= 9223372036854775807 then empty else tostring end' "$G"; }
-for k in bpo3Time bpo4Time bpo5Time; do
-  if [ -n "$(get "$k")" ]; then
-    echo "fukuii: genesis schedules $k; fukuii supports bpo1 and bpo2 only" >&2; exit 1
-  fi
-done
 F="$OUT/flags"
 : > "$F"
 put() { [ -n "$2" ] && echo "-D$P.$1=$2" >> "$F"; return 0; }
@@ -103,10 +98,14 @@ put prague-timestamp "$(get pragueTime)"
 put osaka-timestamp "$(get osakaTime)"
 put bpo1-timestamp "$(get bpo1Time)"
 put bpo2-timestamp "$(get bpo2Time)"
+put bpo3-timestamp "$(get bpo3Time)"
+put bpo4-timestamp "$(get bpo4Time)"
+put bpo5-timestamp "$(get bpo5Time)"
 put amsterdam-timestamp "$(get amsterdamTime)"
+put bogota-timestamp "$(get bogotaTime)"
 DEPOSIT=$(get depositContractAddress)
 put deposit-contract-address "${DEPOSIT#0x}"
-for fork in cancun prague bpo1 bpo2; do
+for fork in cancun prague bpo1 bpo2 bpo3 bpo4 bpo5; do
   put "blob-schedule.$fork.target" "$(jq -r --arg f $fork '.config.blobSchedule[$f].target // empty' "$G")"
   put "blob-schedule.$fork.max" "$(jq -r --arg f $fork '.config.blobSchedule[$f].max // empty' "$G")"
   put "blob-schedule.$fork.base-fee-update-fraction" "$(jq -r --arg f $fork '.config.blobSchedule[$f].baseFeeUpdateFraction // empty' "$G")"
