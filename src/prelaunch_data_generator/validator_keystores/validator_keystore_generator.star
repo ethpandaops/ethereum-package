@@ -12,7 +12,8 @@ PRYSM_PASSWORD_FILEPATH_ON_GENERATOR = "/tmp/prysm-password.txt"
 KEYSTORES_GENERATION_TOOL_NAME = "/app/eth2-val-tools"
 
 ETH_VAL_TOOLS_IMAGE = "ethpandaops/eth2-val-tools:latest"
-ETH_VAL_TOOLS_IZAR_IMAGE = "ghcr.io/ethpandaops/eth2-val-tools:master"
+# Later builds put the public key into the keystore checksum, which Prysm refuses
+ETH_VAL_TOOLS_IZAR_IMAGE = "ghcr.io/ethpandaops/eth2-val-tools:master-a75bec2"
 
 SUCCESSFUL_EXEC_CMD_EXIT_CODE = 0
 
