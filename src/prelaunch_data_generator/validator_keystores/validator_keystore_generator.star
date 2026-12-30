@@ -28,6 +28,9 @@ TEKU_SECRETS_DIRNAME = "teku-secrets"
 
 PQ_KEYS_DIRNAME = "pq-keys"
 PUBLISHED_PQ_KEYS_DIRPATH = "/published-pq-keys"
+PQ_REGISTRATIONS_ARTIFACT_NAME = "pq-registrations"
+# In ETH, the maximum effective balance that the registrations ask for
+PQ_REGISTRATION_SWEEP_THRESHOLD = 2048
 
 KEYSTORE_GENERATION_FINISHED_FILEPATH_FORMAT = "/tmp/keystores_generated-{0}-{1}"
 
@@ -174,6 +177,45 @@ done""".format(
     return {PUBLISHED_PQ_KEYS_DIRPATH: result.files_artifacts[0]}
 
 
+# Signs the EIP-8483 registration of every validator of the network, for the assertoor
+# test that sends them: one JSON object per line, in the order of the validator indices
+def generate_pq_registrations(
+    plan, mnemonic, participants, per_node_keystores, pq_keys
+):
+    files = {}
+    cmds = ["mkdir -p /registrations"]
+    start_index = 0
+    for idx, participant in enumerate(participants):
+        if participant.validator_count == 0:
+            continue
+        keystores = per_node_keystores[idx]
+        mountpoint = "/keystores-{0}".format(idx)
+        files[mountpoint] = keystores.files_artifact_uuid
+        stop_index = start_index + participant.validator_count
+        cmds.append(
+            '{0} pq-registration --mnemonic "{1}" --chain-id {2} --source-min {3} --source-max {4} --keys-loc {5}/{6} --sweep-threshold {7} >> /registrations/registrations.jsonl'.format(
+                KEYSTORES_GENERATION_TOOL_NAME,
+                mnemonic,
+                pq_keys.chain_id,
+                start_index,
+                stop_index,
+                mountpoint,
+                keystores.pq_keys_relative_dirpath,
+                PQ_REGISTRATION_SWEEP_THRESHOLD,
+            )
+        )
+        start_index = stop_index
+    plan.run_sh(
+        name="generate-pq-registrations",
+        description="Signing the post-quantum registrations of the validators",
+        run=" && ".join(cmds),
+        image=ETH_VAL_TOOLS_IZAR_IMAGE,
+        files=files,
+        store=[StoreSpec(src="/registrations", name=PQ_REGISTRATIONS_ARTIFACT_NAME)],
+        wait="10m",
+    )
+
+
 def new_node_keystore_files(artifact_name, base_dirname_in_artifact, pq_keys):
     keys_dirname = base_dirname_in_artifact
     if pq_keys != None:
@@ -184,7 +226,7 @@ def new_node_keystore_files(artifact_name, base_dirname_in_artifact, pq_keys):
         shared_utils.path_join(keys_dirname, RAW_KEYS_DIRNAME),
         shared_utils.path_join(keys_dirname, RAW_SECRETS_DIRNAME),
         shared_utils.path_join(keys_dirname, NIMBUS_KEYS_DIRNAME),
-        shared_utils.path_join(keys_dirname, PRYSM_DIRNAME),
+        shared_utils.path_join(base_dirname_in_artifact, PRYSM_DIRNAME),
         shared_utils.path_join(keys_dirname, TEKU_KEYS_DIRNAME),
         shared_utils.path_join(keys_dirname, TEKU_SECRETS_DIRNAME),
         keys_dirname if pq_keys != None else None,

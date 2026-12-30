@@ -549,21 +549,20 @@ def input_parser(plan, input_args):
         )
 
     if result["network_params"]["izar_fork_epoch"] != constants.FAR_FUTURE_EPOCH:
-        if result["network_params"]["izar_fork_epoch"] != 0:
-            fail(
-                "izar_fork_epoch must be 0 or unset, Izar only activates at genesis, got {0}".format(
-                    result["network_params"]["izar_fork_epoch"]
-                )
-            )
         for fork_epoch_key in [
             "fulu_fork_epoch",
             "gloas_fork_epoch",
             "heze_fork_epoch",
         ]:
-            if result["network_params"][fork_epoch_key] != 0:
+            if (
+                result["network_params"][fork_epoch_key]
+                > result["network_params"]["izar_fork_epoch"]
+            ):
                 fail(
-                    "izar_fork_epoch: 0 builds on Heze, so {0} must be 0, got {1}".format(
-                        fork_epoch_key, result["network_params"][fork_epoch_key]
+                    "Izar builds on Heze, so {0} must not be after izar_fork_epoch {1}, got {2}".format(
+                        fork_epoch_key,
+                        result["network_params"]["izar_fork_epoch"],
+                        result["network_params"][fork_epoch_key],
                     )
                 )
         if result["network_params"]["frames_enabled"]:
@@ -579,7 +578,9 @@ def input_parser(plan, input_args):
             result["ethereum_genesis_generator_params"][
                 "image"
             ] = constants.DEFAULT_ETHEREUM_GENESIS_GENERATOR_IZAR_IMAGE
-        if can_use_published_pq_keys(result):
+        if result["network_params"][
+            "izar_fork_epoch"
+        ] == 0 and can_use_published_pq_keys(result):
             published = constants.PUBLISHED_PQ_KEYS
             files_url = "{0}/{1}".format(published.dir_url, published.name)
             result["network_params"].update(

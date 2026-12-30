@@ -115,14 +115,14 @@ def get_config(
         )
         if network_params.xmss_cache_url != "":
             cmd.append("--xmss-cache-url=" + network_params.xmss_cache_url)
-    elif remote_signer_context == None:
+    if remote_signer_context == None and network_params.izar_fork_epoch != 0:
         cmd.extend(
             [
                 "--wallet-dir=" + validator_keys_dirpath,
                 "--wallet-password-file=" + validator_secrets_dirpath,
             ]
         )
-    else:
+    elif remote_signer_context != None:
         cmd.extend(
             [
                 "--remote-signer-url={0}".format(remote_signer_context.http_url),

@@ -56,6 +56,19 @@ def launch(
             pq_keys,
         )
 
+    if (
+        pq_keys != None
+        and network_params.izar_fork_epoch != 0
+        and "assertoor" in args_with_right_defaults.additional_services
+    ):
+        validator_keystores.generate_pq_registrations(
+            plan,
+            network_params.preregistered_validator_keys_mnemonic,
+            args_with_right_defaults.participants,
+            validator_data.per_node_keystores,
+            pq_keys,
+        )
+
     plan.print(json.indent(json.encode(validator_data)))
 
     # We need to send the same genesis time to both the EL and the CL to ensure that timestamp based forking works as expected

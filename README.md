@@ -989,9 +989,13 @@ network_params:
   # Izar fork epoch (consensus-specs v1.7.3)
   # Set to 0, with fulu, gloas and heze at 0, to start the network on Izar, the
   # post-quantum fork: validators are identified by leanXMSS public keys, carry
-  # a VRF root and sign every duty with leanXMSS. Any other epoch is rejected,
-  # because a network that crosses into Izar needs PQ registrations. Changes
-  # the default images of dora and the genesis generator to ones that know Izar
+  # a VRF root and sign every duty with leanXMSS. With a later epoch, validators
+  # start on their BLS keys, and exit at Izar unless they registered a
+  # post-quantum key (EIP-8483) before it. The assertoor test
+  # /tests/izar/preregistration.yaml registers them and checks every stage, see
+  # .github/tests/izar-preregistration.yaml. Only Prysm is tested with a later
+  # epoch. Changes the default images of dora and the genesis generator to ones
+  # that know Izar
   # Defaults to 18446744073709551615
   izar_fork_epoch: 18446744073709551615
 
