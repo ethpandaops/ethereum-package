@@ -991,11 +991,11 @@ network_params:
   # post-quantum fork: validators are identified by leanXMSS public keys, carry
   # a VRF root and sign every duty with leanXMSS. With a later epoch, validators
   # start on their BLS keys, and exit at Izar unless they registered a
-  # post-quantum key (EIP-8483) before it. The assertoor test
-  # /tests/izar/preregistration.yaml registers them and checks every stage, see
-  # .github/tests/izar-preregistration.yaml. Only Prysm is tested with a later
-  # epoch. Changes the default images of dora and the genesis generator to ones
-  # that know Izar
+  # post-quantum key (EIP-8483) before it. With assertoor, the package
+  # signs a registration for every validator into /pq-registrations of its
+  # container, for a test to send. Only Prysm is tested with a later epoch.
+  # Changes the default images of dora and the genesis generator to ones that
+  # know Izar
   # Defaults to 18446744073709551615
   izar_fork_epoch: 18446744073709551615
 
