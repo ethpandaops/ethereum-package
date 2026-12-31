@@ -8,6 +8,7 @@ def new_keystore_files(
     prysm_relative_dirpath,
     teku_keys_relative_dirpath,
     teku_secrets_relative_dirpath,
+    pq_keys_relative_dirpath,
 ):
     return struct(
         files_artifact_uuid=files_artifact_uuid,
@@ -19,4 +20,6 @@ def new_keystore_files(
         prysm_relative_dirpath=prysm_relative_dirpath,
         teku_keys_relative_dirpath=teku_keys_relative_dirpath,
         teku_secrets_relative_dirpath=teku_secrets_relative_dirpath,
+        # The key files of eth2-val-tools pq-keys, None before Izar
+        pq_keys_relative_dirpath=pq_keys_relative_dirpath,
     )

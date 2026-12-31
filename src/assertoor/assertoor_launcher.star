@@ -15,6 +15,9 @@ ASSERTOOR_TESTS_MOUNT_DIRPATH_ON_SERVICE = "/tests"
 VALIDATOR_RANGES_MOUNT_DIRPATH_ON_SERVICE = "/validator-ranges"
 VALIDATOR_RANGES_ARTIFACT_NAME = "validator-ranges"
 
+PQ_REGISTRATIONS_MOUNT_DIRPATH_ON_SERVICE = "/pq-registrations"
+PQ_REGISTRATIONS_ARTIFACT_NAME = "pq-registrations"
+
 # The min/max CPU/memory that assertoor can use
 MIN_CPU = 100
 MAX_CPU = 1000
@@ -141,15 +144,22 @@ def get_config(
 
     IMAGE_NAME = assertoor_params.image
 
+    files = {
+        ASSERTOOR_CONFIG_MOUNT_DIRPATH_ON_SERVICE: config_files_artifact_name,
+        ASSERTOOR_TESTS_MOUNT_DIRPATH_ON_SERVICE: tests_config_artifacts_name,
+        VALIDATOR_RANGES_MOUNT_DIRPATH_ON_SERVICE: VALIDATOR_RANGES_ARTIFACT_NAME,
+    }
+    # Only a network that crosses into Izar has registrations to send
+    if network_params.izar_fork_epoch not in (0, constants.FAR_FUTURE_EPOCH):
+        files[
+            PQ_REGISTRATIONS_MOUNT_DIRPATH_ON_SERVICE
+        ] = PQ_REGISTRATIONS_ARTIFACT_NAME
+
     return ServiceConfig(
         image=IMAGE_NAME,
         ports=USED_PORTS,
         public_ports=public_ports,
-        files={
-            ASSERTOOR_CONFIG_MOUNT_DIRPATH_ON_SERVICE: config_files_artifact_name,
-            ASSERTOOR_TESTS_MOUNT_DIRPATH_ON_SERVICE: tests_config_artifacts_name,
-            VALIDATOR_RANGES_MOUNT_DIRPATH_ON_SERVICE: VALIDATOR_RANGES_ARTIFACT_NAME,
-        },
+        files=files,
         cmd=["--config", config_file_path],
         min_cpu=MIN_CPU,
         max_cpu=MAX_CPU,

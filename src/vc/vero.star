@@ -68,7 +68,7 @@ def get_config(
     )
 
     ports = {}
-    ports.update(vc_shared.VALIDATOR_CLIENT_USED_PORTS)
+    ports.update(vc_shared.used_ports(network_params))
 
     vc_shared.apply_extra_mounts(plan, participant, extra_files_artifacts, files)
 

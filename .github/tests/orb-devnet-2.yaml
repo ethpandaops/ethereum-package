@@ -1,0 +1,54 @@
+# orb-devnet-2 scaled to 304 validators: the core sweeps 64, 96, 128 and 160 validators,
+# two epochs each, and starts over at epoch 8. The devnet itself sweeps 4,096 to 19,456.
+participants:
+  - el_type: geth
+    el_image: ethpandaops/geth:hegota-devnet-1
+    cl_type: lighthouse
+    cl_image: ethpandaops/lighthouse:orb-devnet-2
+    supernode: true
+    count: 2
+  - el_type: geth
+    el_image: ethpandaops/geth:hegota-devnet-1
+    cl_type: teku
+    cl_image: ethpandaops/teku:orb-devnet-2
+    supernode: true
+    count: 2
+  - el_type: geth
+    el_image: ethpandaops/geth:hegota-devnet-1
+    cl_type: prysm
+    cl_image: ethpandaops/prysm-beacon-chain:orb-devnet-2
+    vc_image: ethpandaops/prysm-validator:orb-devnet-2
+    supernode: true
+    count: 2
+  # Late blocks, as on orb-devnet-2: 5% of the validators hold their blocks until
+  # 1,667 bps of the slot, 2 seconds in.
+  - el_type: geth
+    el_image: ethpandaops/geth:hegota-devnet-1
+    cl_type: lodestar
+    cl_image: ethpandaops/lodestar:deathstar
+    vc_image: ethpandaops/lodestar:deathstar
+    vc_extra_params:
+      - --adversarial.delay.blockBps=1667
+    supernode: true
+    validator_count: 16
+    count: 1
+
+network_params:
+  num_validator_keys_per_node: 48
+  gloas_fork_epoch: 0
+  heze_fork_epoch: 0
+  izar_fork_epoch: 0
+  genesis_delay: 120
+  core_size: 64
+  orbit_size: 32
+
+# Measurement settings of orb-devnet-2 only (consensus-specs orbit-measurements-v1.7.5)
+ethereum_genesis_generator_params:
+  extra_env:
+    CORE_SIZE_MAX: 160
+    CORE_SIZE_CYCLE_EPOCHS: 4
+    CORE_SIZE_HOLD_EPOCHS: 2
+    ATTESTER_SLASHINGS_DISABLED_EPOCH: 0
+
+additional_services:
+  - dora

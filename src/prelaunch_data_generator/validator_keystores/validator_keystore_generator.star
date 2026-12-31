@@ -12,6 +12,8 @@ PRYSM_PASSWORD_FILEPATH_ON_GENERATOR = "/tmp/prysm-password.txt"
 KEYSTORES_GENERATION_TOOL_NAME = "/app/eth2-val-tools"
 
 ETH_VAL_TOOLS_IMAGE = "ethpandaops/eth2-val-tools:latest"
+# Writes the keystores and key caches of ERC-8519 version 5 (ethpandaops/eth2-val-tools#9)
+ETH_VAL_TOOLS_IZAR_IMAGE = "ghcr.io/ethpandaops/eth2-val-tools:erc8519-5ef4917"
 
 SUCCESSFUL_EXEC_CMD_EXIT_CODE = 0
 
@@ -23,6 +25,12 @@ PRYSM_DIRNAME = "prysm"
 
 TEKU_KEYS_DIRNAME = "teku-keys"
 TEKU_SECRETS_DIRNAME = "teku-secrets"
+
+PQ_KEYS_DIRNAME = "pq-keys"
+PUBLISHED_PQ_KEYS_DIRPATH = "/published-pq-keys"
+PQ_REGISTRATIONS_ARTIFACT_NAME = "pq-registrations"
+# In ETH, the maximum effective balance that the registrations ask for
+PQ_REGISTRATION_SWEEP_THRESHOLD = 2048
 
 KEYSTORE_GENERATION_FINISHED_FILEPATH_FORMAT = "/tmp/keystores_generated-{0}-{1}"
 
@@ -59,8 +67,9 @@ def launch_prelaunch_data_generator(
     files_artifact_mountpoints,
     service_name_suffix,
     docker_cache_params,
+    image,
 ):
-    config = get_config(files_artifact_mountpoints, docker_cache_params)
+    config = get_config(files_artifact_mountpoints, docker_cache_params, image)
 
     service_name = "{0}{1}".format(
         SERVICE_NAME_PREFIX,
@@ -72,9 +81,9 @@ def launch_prelaunch_data_generator(
 
 
 def launch_prelaunch_data_generator_parallel(
-    plan, files_artifact_mountpoints, service_name_suffixes, docker_cache_params
+    plan, files_artifact_mountpoints, service_name_suffixes, docker_cache_params, image
 ):
-    config = get_config(files_artifact_mountpoints, docker_cache_params)
+    config = get_config(files_artifact_mountpoints, docker_cache_params, image)
     service_names = [
         "{0}{1}".format(
             SERVICE_NAME_PREFIX,
@@ -87,11 +96,11 @@ def launch_prelaunch_data_generator_parallel(
     return service_names
 
 
-def get_config(files_artifact_mountpoints, docker_cache_params):
+def get_config(files_artifact_mountpoints, docker_cache_params, image):
     return ServiceConfig(
         image=shared_utils.docker_cache_image_calc(
             docker_cache_params,
-            ETH_VAL_TOOLS_IMAGE,
+            image,
         ),
         entrypoint=ENTRYPOINT_ARGS,
         files=files_artifact_mountpoints,
@@ -101,9 +110,139 @@ def get_config(files_artifact_mountpoints, docker_cache_params):
 # Generates keystores for the given number of nodes from the given mnemonic, where each keystore contains approximately
 #
 # 	num_keys / num_nodes keys
-def generate_validator_keystores(plan, mnemonic, participants, docker_cache_params):
+def pq_keystores_cmd(mnemonic, pq_keys, output_dirpath, start_index, stop_index):
+    pq_dirpath = output_dirpath + PQ_KEYS_DIRNAME
+    generate_cmd = '{0} pq-keys --mnemonic "{1}" --chain-id {2} --source-min {3} --source-max {4} --xmss-leaves {5} --vrf-slots {6} --devnet-pruning --out-loc {7}'.format(
+        KEYSTORES_GENERATION_TOOL_NAME,
+        mnemonic,
+        pq_keys.chain_id,
+        start_index,
+        stop_index,
+        pq_keys.xmss_leaves,
+        pq_keys.vrf_slots,
+        pq_dirpath,
+    )
+    # An ERC-8519 cache is named after its keystore: .json, .xmsscache and .vrfcache
+    layouts_cmd = "cd {0} && mkdir -p {1} {2} {3} && for dir in {4}/0x*; do key=${{dir##*/}}; mkdir -p {3}/$key; for file in $dir/voting-keystore.*; do cp $file {1}/$key.${{file##*.}}; cp $file {3}/$key/keystore.${{file##*.}}; done; cp {5}/$key {2}/$key.txt; done && chmod 0777 -R {1}".format(
+        pq_dirpath,
+        TEKU_KEYS_DIRNAME,
+        TEKU_SECRETS_DIRNAME,
+        NIMBUS_KEYS_DIRNAME,
+        RAW_KEYS_DIRNAME,
+        RAW_SECRETS_DIRNAME,
+    )
+    cmds = [generate_cmd, layouts_cmd]
+    if pq_keys.xmss_cache_url != "":
+        # pq-keys builds no key that is in its output directory already, so with the
+        # published records in place it only writes the keystores
+        cmds.insert(
+            0,
+            "mkdir -p {0} && cp {1}/*.json {0}/ && for file in {1}/*.bin {1}/*.xmss {1}/*.vrf; do dd if=$file of={0}/$(basename $file) bs=$(($(stat -c %s $file) / {2})) skip={3} seek={3} count={4} conv=notrunc status=none || exit 1; done".format(
+                pq_dirpath,
+                PUBLISHED_PQ_KEYS_DIRPATH,
+                pq_keys.validator_count,
+                start_index,
+                stop_index - start_index,
+            ),
+        )
+    return " && ".join(cmds)
+
+
+# Downloads the published key files next to xmss_cache_url, as far as the validators of
+# the network go. Every file has one record of a fixed size per validator.
+def fetch_published_pq_keys(plan, pq_keys):
+    if pq_keys == None or pq_keys.xmss_cache_url == "":
+        return {}
+    base_url = pq_keys.xmss_cache_url.removesuffix(".xmss")
+    result = plan.run_sh(
+        name="fetch-pq-keys",
+        description="Downloading the published PQ keys of {0} validators".format(
+            pq_keys.validator_count
+        ),
+        run="""set -eu
+mkdir -p /keys && cd /keys
+size() {{ curl -fsSIL --retry 5 "$1" | tr -d '\r' | awk 'tolower($1) == "content-length:" {{ size = $2 }} END {{ print size }}'; }}
+curl -fsSL --retry 5 -O {0}.json
+keys=$(($(size {0}.bin) / 80))
+[ $keys -ge {2} ] || {{ echo "{0} has $keys keys, the network has {2} validators"; exit 1; }}
+for ext in bin xmss vrf; do
+  bytes=$(($(size {0}.$ext) / keys * {2}))
+  curl -fsSL --retry 5 -r 0-$((bytes - 1)) -O {0}.$ext
+  [ $(stat -c %s {1}.$ext) -eq $bytes ] || {{ echo "{0}.$ext: the server ignored the range"; exit 1; }}
+done""".format(
+            base_url, base_url.split("/")[-1], pq_keys.validator_count
+        ),
+        store=[StoreSpec(src="/keys/*", name="published-pq-keys")],
+        wait="30m",
+    )
+    return {PUBLISHED_PQ_KEYS_DIRPATH: result.files_artifacts[0]}
+
+
+# Signs the EIP-8483 registration of every validator of the network, for the assertoor
+# test that sends them: one JSON object per line, in the order of the validator indices
+def generate_pq_registrations(
+    plan, mnemonic, participants, per_node_keystores, pq_keys
+):
+    files = {}
+    cmds = ["mkdir -p /registrations"]
+    start_index = 0
+    for idx, participant in enumerate(participants):
+        if participant.validator_count == 0:
+            continue
+        keystores = per_node_keystores[idx]
+        mountpoint = "/keystores-{0}".format(idx)
+        files[mountpoint] = keystores.files_artifact_uuid
+        stop_index = start_index + participant.validator_count
+        cmds.append(
+            '{0} pq-registration --mnemonic "{1}" --chain-id {2} --source-min {3} --source-max {4} --keys-loc {5}/{6} --devnet-pruning --sweep-threshold {7} >> /registrations/registrations.jsonl'.format(
+                KEYSTORES_GENERATION_TOOL_NAME,
+                mnemonic,
+                pq_keys.chain_id,
+                start_index,
+                stop_index,
+                mountpoint,
+                keystores.pq_keys_relative_dirpath,
+                PQ_REGISTRATION_SWEEP_THRESHOLD,
+            )
+        )
+        start_index = stop_index
+    plan.run_sh(
+        name="generate-pq-registrations",
+        description="Signing the post-quantum registrations of the validators",
+        run=" && ".join(cmds),
+        image=ETH_VAL_TOOLS_IZAR_IMAGE,
+        files=files,
+        store=[StoreSpec(src="/registrations", name=PQ_REGISTRATIONS_ARTIFACT_NAME)],
+        wait="10m",
+    )
+
+
+def new_node_keystore_files(artifact_name, base_dirname_in_artifact, pq_keys):
+    keys_dirname = base_dirname_in_artifact
+    if pq_keys != None:
+        keys_dirname = shared_utils.path_join(base_dirname_in_artifact, PQ_KEYS_DIRNAME)
+    return keystore_files_module.new_keystore_files(
+        artifact_name,
+        shared_utils.path_join(base_dirname_in_artifact),
+        shared_utils.path_join(keys_dirname, RAW_KEYS_DIRNAME),
+        shared_utils.path_join(keys_dirname, RAW_SECRETS_DIRNAME),
+        shared_utils.path_join(keys_dirname, NIMBUS_KEYS_DIRNAME),
+        shared_utils.path_join(base_dirname_in_artifact, PRYSM_DIRNAME),
+        shared_utils.path_join(keys_dirname, TEKU_KEYS_DIRNAME),
+        shared_utils.path_join(keys_dirname, TEKU_SECRETS_DIRNAME),
+        keys_dirname if pq_keys != None else None,
+    )
+
+
+def generate_validator_keystores(
+    plan, mnemonic, participants, docker_cache_params, pq_keys=None
+):
     service_name = launch_prelaunch_data_generator(
-        plan, {}, "cl-validator-keystore", docker_cache_params
+        plan,
+        fetch_published_pq_keys(plan, pq_keys),
+        "cl-validator-keystore",
+        docker_cache_params,
+        ETH_VAL_TOOLS_IMAGE if pq_keys == None else ETH_VAL_TOOLS_IZAR_IMAGE,
     )
 
     all_output_dirpaths = []
@@ -129,6 +268,12 @@ def generate_validator_keystores(plan, mnemonic, participants, docker_cache_para
         )
         all_output_dirpaths.append(output_dirpath)
         all_sub_command_strs.append(generate_keystores_cmd)
+        if pq_keys != None:
+            all_sub_command_strs.append(
+                pq_keystores_cmd(
+                    mnemonic, pq_keys, output_dirpath, start_index, stop_index
+                )
+            )
 
         teku_permissions_cmd = "chmod 0777 -R " + output_dirpath + TEKU_KEYS_DIRNAME
         raw_secret_permissions_cmd = (
@@ -177,15 +322,8 @@ def generate_validator_keystores(plan, mnemonic, participants, docker_cache_para
         )
 
         base_dirname_in_artifact = shared_utils.path_base(output_dirpath)
-        to_add = keystore_files_module.new_keystore_files(
-            artifact_name,
-            shared_utils.path_join(base_dirname_in_artifact),
-            shared_utils.path_join(base_dirname_in_artifact, RAW_KEYS_DIRNAME),
-            shared_utils.path_join(base_dirname_in_artifact, RAW_SECRETS_DIRNAME),
-            shared_utils.path_join(base_dirname_in_artifact, NIMBUS_KEYS_DIRNAME),
-            shared_utils.path_join(base_dirname_in_artifact, PRYSM_DIRNAME),
-            shared_utils.path_join(base_dirname_in_artifact, TEKU_KEYS_DIRNAME),
-            shared_utils.path_join(base_dirname_in_artifact, TEKU_SECRETS_DIRNAME),
+        to_add = new_node_keystore_files(
+            artifact_name, base_dirname_in_artifact, pq_keys
         )
 
         keystore_files.append(to_add)
@@ -229,13 +367,14 @@ def generate_validator_keystores(plan, mnemonic, participants, docker_cache_para
 
 # this is like above but runs things in parallel - for large networks that run on k8s or gigantic dockers
 def generate_validator_keystores_in_parallel(
-    plan, mnemonic, participants, docker_cache_params
+    plan, mnemonic, participants, docker_cache_params, pq_keys=None
 ):
     service_names = launch_prelaunch_data_generator_parallel(
         plan,
-        {},
+        fetch_published_pq_keys(plan, pq_keys),
         ["cl-validator-keystore-" + str(idx) for idx in range(0, len(participants))],
         docker_cache_params,
+        ETH_VAL_TOOLS_IMAGE if pq_keys == None else ETH_VAL_TOOLS_IZAR_IMAGE,
     )
     all_output_dirpaths = []
     all_generation_commands = []
@@ -256,13 +395,19 @@ def generate_validator_keystores_in_parallel(
         )
         finished_files_to_verify.append(generation_finished_filepath)
 
-        generate_keystores_cmd = 'nohup {0} keystores --insecure --prysm-pass {1} --out-loc {2} --source-mnemonic "{3}" --source-min {4} --source-max {5} && touch {6}'.format(
+        generate_keystores_cmd = 'nohup {0} keystores --insecure --prysm-pass {1} --out-loc {2} --source-mnemonic "{3}" --source-min {4} --source-max {5}{6} && touch {7}'.format(
             KEYSTORES_GENERATION_TOOL_NAME,
             PRYSM_PASSWORD,
             output_dirpath,
             mnemonic,
             start_index,
             stop_index,
+            ""
+            if pq_keys == None
+            else " && "
+            + pq_keystores_cmd(
+                mnemonic, pq_keys, output_dirpath, start_index, stop_index
+            ),
             generation_finished_filepath,
         )
         teku_permissions_cmd = (
@@ -336,15 +481,8 @@ def generate_validator_keystores_in_parallel(
 
         # This is necessary because the way Kurtosis currently implements artifact-storing is
         base_dirname_in_artifact = shared_utils.path_base(output_dirpath)
-        to_add = keystore_files_module.new_keystore_files(
-            artifact_name,
-            shared_utils.path_join(base_dirname_in_artifact),
-            shared_utils.path_join(base_dirname_in_artifact, RAW_KEYS_DIRNAME),
-            shared_utils.path_join(base_dirname_in_artifact, RAW_SECRETS_DIRNAME),
-            shared_utils.path_join(base_dirname_in_artifact, NIMBUS_KEYS_DIRNAME),
-            shared_utils.path_join(base_dirname_in_artifact, PRYSM_DIRNAME),
-            shared_utils.path_join(base_dirname_in_artifact, TEKU_KEYS_DIRNAME),
-            shared_utils.path_join(base_dirname_in_artifact, TEKU_SECRETS_DIRNAME),
+        to_add = new_node_keystore_files(
+            artifact_name, base_dirname_in_artifact, pq_keys
         )
 
         keystore_files.append(to_add)

@@ -197,10 +197,9 @@ def launch(
             index + 1, len(str(len(args_with_right_defaults.participants)))
         )
 
-        if el_type == constants.EL_TYPE.none:
-            cl_service_name = "cl-{0}-{1}".format(index_str, cl_type)
-        else:
-            cl_service_name = "cl-{0}-{1}-{2}".format(index_str, cl_type, el_type)
+        cl_service_name = "cl-" + shared_utils.get_pair_name(
+            index, len(args_with_right_defaults.participants), cl_type, el_type
+        )
         new_cl_node_validator_keystores = None
         if participant.validator_count != 0:
             new_cl_node_validator_keystores = preregistered_validator_keys_for_nodes[

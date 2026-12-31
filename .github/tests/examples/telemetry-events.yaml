@@ -1,0 +1,52 @@
+participants:
+  - cl_type: teku
+    cl_image: ethpandaops/teku:orb-devnet-2
+    el_type: geth
+    el_image: ethpandaops/geth:hegota-devnet-1
+    supernode: true
+    validator_count: 16
+    xatu_sentry_enabled: true
+    telemetry_events: [cl, orbit, cl-attestation, cl-ptc]
+    telemetry_receiver: xatu_sentry
+    cl_extra_params:
+      - --telemetry-attestation-slots=4,8,16,24
+  - cl_type: prysm
+    cl_image: ethpandaops/prysm-beacon-chain:orb-devnet-2
+    vc_image: ethpandaops/prysm-validator:orb-devnet-2
+    el_type: geth
+    el_image: ethpandaops/geth:hegota-devnet-1
+    supernode: true
+    validator_count: 16
+    xatu_sentry_enabled: true
+    telemetry_events: [cl, orbit, cl-attestation, cl-ptc]
+    telemetry_receiver: xatu_sentry
+    cl_extra_params:
+      - --telemetry-attestation-slots=4,8,16,24
+  - cl_type: lighthouse
+    cl_image: ethpandaops/lighthouse:orb-devnet-2
+    el_type: geth
+    el_image: ethpandaops/geth:hegota-devnet-1
+    supernode: true
+    validator_count: 16
+    xatu_sentry_enabled: true
+    telemetry_events: [cl, orbit, cl-attestation, cl-ptc, bandwidth]
+    telemetry_receiver: xatu_sentry
+    cl_extra_params:
+      - --telemetry-attestation-slots=4,8,16,24
+
+network_params:
+  gloas_fork_epoch: 0
+  heze_fork_epoch: 0
+  izar_fork_epoch: 0
+  genesis_delay: 120
+
+additional_services:
+  - dora
+  - xatu
+
+xatu_params:
+  image: ethpandaops/xatu:orb-devnet-2
+  cannon_enabled: false
+
+xatu_sentry_params:
+  xatu_sentry_image: ethpandaops/xatu:orb-devnet-2

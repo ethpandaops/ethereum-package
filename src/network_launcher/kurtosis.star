@@ -17,18 +17,35 @@ CL_GENESIS_DATA_GENERATION_TIME = 5
 CL_NODE_STARTUP_TIME = 5
 
 
+def sum_validators(participants):
+    count = 0
+    for participant in participants:
+        count += participant.validator_count
+    return count
+
+
 def launch(
     plan, network_params, args_with_right_defaults, parallel_keystore_generation
 ):
     num_participants = len(args_with_right_defaults.participants)
     plan.print("Generating cl validator key stores")
     validator_data = None
+    pq_keys = None
+    if network_params.izar_fork_epoch != constants.FAR_FUTURE_EPOCH:
+        pq_keys = struct(
+            chain_id=network_params.network_id,
+            xmss_leaves=network_params.xmss_leaves,
+            vrf_slots=network_params.vrf_slots,
+            xmss_cache_url=network_params.xmss_cache_url,
+            validator_count=sum_validators(args_with_right_defaults.participants),
+        )
     if not parallel_keystore_generation:
         validator_data = validator_keystores.generate_validator_keystores(
             plan,
             network_params.preregistered_validator_keys_mnemonic,
             args_with_right_defaults.participants,
             args_with_right_defaults.docker_cache_params,
+            pq_keys,
         )
     else:
         validator_data = validator_keystores.generate_validator_keystores_in_parallel(
@@ -36,6 +53,20 @@ def launch(
             network_params.preregistered_validator_keys_mnemonic,
             args_with_right_defaults.participants,
             args_with_right_defaults.docker_cache_params,
+            pq_keys,
+        )
+
+    if (
+        pq_keys != None
+        and network_params.izar_fork_epoch != 0
+        and "assertoor" in args_with_right_defaults.additional_services
+    ):
+        validator_keystores.generate_pq_registrations(
+            plan,
+            network_params.preregistered_validator_keys_mnemonic,
+            args_with_right_defaults.participants,
+            validator_data.per_node_keystores,
+            pq_keys,
         )
 
     plan.print(json.indent(json.encode(validator_data)))

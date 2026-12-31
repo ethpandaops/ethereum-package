@@ -206,6 +206,12 @@ def new_env_file_for_el_cl_genesis_data(
         "FuluForkEpoch": "{0}".format(network_params.fulu_fork_epoch),
         "GloasForkEpoch": "{0}".format(network_params.gloas_fork_epoch),
         "HezeForkEpoch": "{0}".format(network_params.heze_fork_epoch),
+        "IzarForkEpoch": "{0}".format(network_params.izar_fork_epoch),
+        "XMSSPubkeyURL": network_params.xmss_pubkey_url,
+        "XMSSLeaves": network_params.xmss_leaves,
+        "VRFSlots": network_params.vrf_slots,
+        "CoreSize": network_params.core_size,
+        "OrbitSize": network_params.orbit_size,
         "FramesEnabled": "true" if network_params.frames_enabled else "false",
         "GenesisForkVersion": constants.GENESIS_FORK_VERSION,
         "AltairForkVersion": constants.ALTAIR_FORK_VERSION,
@@ -216,6 +222,7 @@ def new_env_file_for_el_cl_genesis_data(
         "FuluForkVersion": constants.FULU_FORK_VERSION,
         "GloasForkVersion": constants.GLOAS_FORK_VERSION,
         "HezeForkVersion": constants.HEZE_FORK_VERSION,
+        "IzarForkVersion": constants.IZAR_FORK_VERSION,
         "ShadowForkFile": shadowfork_file or el_genesis_block_file,
         "AdditionalValidatorMnemonics": get_additional_mnemonics_json(network_params),
         "MinValidatorWithdrawabilityDelay": network_params.min_validator_withdrawability_delay,
@@ -267,6 +274,13 @@ def new_env_file_for_el_cl_genesis_data(
         "WithdrawalType": "{0}".format(network_params.withdrawal_type),
         "WithdrawalAddress": network_params.withdrawal_address,
         "ValidatorBalance": int(network_params.validator_balance * 1000000000),
+        "ValidatorBalanceTiers": network_params.validator_balance_tiers,
+        "ValidatorBalanceTierChunk": "{0}".format(
+            network_params.validator_balance_tier_chunk
+        )
+        if network_params.validator_balance_tier_chunk > 0
+        else "",
+        "ValidatorBalanceSeed": network_params.validator_balance_seed,
         "BuilderCount": network_params.builder_count,
         "BuilderBalance": int(network_params.builder_balance * 1000000000)
         if network_params.builder_balance > 0
