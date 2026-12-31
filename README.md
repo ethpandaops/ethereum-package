@@ -423,6 +423,7 @@ participants:
 
     # A list of optional extra params that will be passed to the CL client Beacon container for modifying its behaviour
     # If the client combines the Beacon & validator nodes (e.g. Teku, Nimbus), then this list will be passed to the combined Beacon-validator node
+    # To save invalid SSZ objects when debugging Lodestar, set cl_extra_params: ["--chain.persistInvalidSszObjects=true"]
     cl_extra_params: []
 
     # A list of optional extra mount points that will be passed to the CL client container

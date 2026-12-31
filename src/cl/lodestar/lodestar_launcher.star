@@ -115,7 +115,6 @@ def get_beacon_config(
         "--discoveryPort={0}".format(discovery_port_tcp),
         "--quicPort={0}".format(discovery_port_quic),
         "--dataDir=" + BEACON_DATA_DIRPATH_ON_SERVICE_CONTAINER,
-        "--chain.persistInvalidSszObjects=true",
         "--network.connectToDiscv5Bootnodes=true",
         "--discv5=true",
         "--rest=true",
