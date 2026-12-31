@@ -111,7 +111,7 @@ BUILDOOR_SERVICE_NAME = "buildoor"
 BUILDOOR_API_PORT = 8080
 DEFAULT_DORA_IMAGE = "ethpandaops/dora:master"
 # Defaults on Izar until Dora and the genesis generator release their Izar support
-DEFAULT_DORA_IZAR_IMAGE = "ethpandaops/dora:pk910-izar-v1.7.0-latest"
+DEFAULT_DORA_IZAR_IMAGE = "ethpandaops/dora:izar-v1.7.5-latest"
 DEFAULT_ETHEREUM_GENESIS_GENERATOR_IZAR_IMAGE = (
     "ghcr.io/ethpandaops/ethereum-genesis-generator:orb-devnet-2"
 )
