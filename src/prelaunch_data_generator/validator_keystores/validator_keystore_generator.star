@@ -13,7 +13,7 @@ KEYSTORES_GENERATION_TOOL_NAME = "/app/eth2-val-tools"
 
 ETH_VAL_TOOLS_IMAGE = "ethpandaops/eth2-val-tools:latest"
 # Writes the keystores and key caches of ERC-8519 version 5 (ethpandaops/eth2-val-tools#9)
-ETH_VAL_TOOLS_IZAR_IMAGE = "ghcr.io/ethpandaops/eth2-val-tools:erc8519-6bea29a"
+ETH_VAL_TOOLS_IZAR_IMAGE = "ghcr.io/ethpandaops/eth2-val-tools:erc8519-5ef4917"
 
 SUCCESSFUL_EXEC_CMD_EXIT_CODE = 0
 

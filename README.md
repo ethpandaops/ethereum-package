@@ -1020,7 +1020,7 @@ network_params:
   # Defaults to 1024
   orbit_size: 1024
 
-  # Key files that eth2-val-tools pq-keys (leanVM 0.25) built ahead of time, so
+  # Key files that eth2-val-tools pq-keys (leanVM 0.27) built ahead of time, so
   # that no key is built at launch. They must be for this mnemonic, network_id,
   # xmss_leaves and vrf_slots, and lie in one directory under the names that
   # pq-keys gave them: <mnemonic fingerprint>-<network_id>-validator-g0.{json,bin,xmss,vrf}.
