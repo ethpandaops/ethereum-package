@@ -80,10 +80,6 @@ def get_config(
                 "--pq.initLeafRecords",
             ]
         )
-        if network_params.xmss_cache_url != "":
-            cmd.append("--pq.xmssCacheUrl=" + network_params.xmss_cache_url)
-        if network_params.vrf_state_url != "":
-            cmd.append("--pq.vrfStateUrl=" + network_params.vrf_state_url)
     elif remote_signer_context == None:
         cmd.extend(
             [
