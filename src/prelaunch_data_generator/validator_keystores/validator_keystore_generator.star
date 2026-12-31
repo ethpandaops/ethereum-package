@@ -12,8 +12,8 @@ PRYSM_PASSWORD_FILEPATH_ON_GENERATOR = "/tmp/prysm-password.txt"
 KEYSTORES_GENERATION_TOOL_NAME = "/app/eth2-val-tools"
 
 ETH_VAL_TOOLS_IMAGE = "ethpandaops/eth2-val-tools:latest"
-# Later builds put the public key into the keystore checksum, which Prysm refuses
-ETH_VAL_TOOLS_IZAR_IMAGE = "ghcr.io/ethpandaops/eth2-val-tools:master-a75bec2"
+# Writes the keystores and key caches of ERC-8519 version 5 (ethpandaops/eth2-val-tools#9)
+ETH_VAL_TOOLS_IZAR_IMAGE = "ghcr.io/ethpandaops/eth2-val-tools:master"
 
 SUCCESSFUL_EXEC_CMD_EXIT_CODE = 0
 
@@ -112,7 +112,7 @@ def get_config(files_artifact_mountpoints, docker_cache_params, image):
 # 	num_keys / num_nodes keys
 def pq_keystores_cmd(mnemonic, pq_keys, output_dirpath, start_index, stop_index):
     pq_dirpath = output_dirpath + PQ_KEYS_DIRNAME
-    generate_cmd = '{0} pq-keys --mnemonic "{1}" --chain-id {2} --source-min {3} --source-max {4} --xmss-leaves {5} --vrf-slots {6} --out-loc {7}'.format(
+    generate_cmd = '{0} pq-keys --mnemonic "{1}" --chain-id {2} --source-min {3} --source-max {4} --xmss-leaves {5} --vrf-slots {6} --devnet-pruning --out-loc {7}'.format(
         KEYSTORES_GENERATION_TOOL_NAME,
         mnemonic,
         pq_keys.chain_id,
@@ -122,7 +122,8 @@ def pq_keystores_cmd(mnemonic, pq_keys, output_dirpath, start_index, stop_index)
         pq_keys.vrf_slots,
         pq_dirpath,
     )
-    layouts_cmd = "cd {0} && mkdir -p {1} {2} {3} && for dir in {4}/0x*; do key=${{dir##*/}}; cp $dir/voting-keystore.json {1}/$key.json; cp {5}/$key {2}/$key.txt; mkdir -p {3}/$key; cp $dir/voting-keystore.json {3}/$key/keystore.json; done && chmod 0777 -R {1}".format(
+    # An ERC-8519 cache is named after its keystore: .json, .xmsscache and .vrfcache
+    layouts_cmd = "cd {0} && mkdir -p {1} {2} {3} && for dir in {4}/0x*; do key=${{dir##*/}}; mkdir -p {3}/$key; for file in $dir/voting-keystore.*; do cp $file {1}/$key.${{file##*.}}; cp $file {3}/$key/keystore.${{file##*.}}; done; cp {5}/$key {2}/$key.txt; done && chmod 0777 -R {1}".format(
         pq_dirpath,
         TEKU_KEYS_DIRNAME,
         TEKU_SECRETS_DIRNAME,
@@ -193,7 +194,7 @@ def generate_pq_registrations(
         files[mountpoint] = keystores.files_artifact_uuid
         stop_index = start_index + participant.validator_count
         cmds.append(
-            '{0} pq-registration --mnemonic "{1}" --chain-id {2} --source-min {3} --source-max {4} --keys-loc {5}/{6} --sweep-threshold {7} >> /registrations/registrations.jsonl'.format(
+            '{0} pq-registration --mnemonic "{1}" --chain-id {2} --source-min {3} --source-max {4} --keys-loc {5}/{6} --devnet-pruning --sweep-threshold {7} >> /registrations/registrations.jsonl'.format(
                 KEYSTORES_GENERATION_TOOL_NAME,
                 mnemonic,
                 pq_keys.chain_id,

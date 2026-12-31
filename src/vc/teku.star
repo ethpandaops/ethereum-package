@@ -82,16 +82,6 @@ def get_config(
             ]
         )
 
-    if network_params.izar_fork_epoch != constants.FAR_FUTURE_EPOCH:
-        cmd.extend(
-            [
-                "--xmss-leaves=" + network_params.xmss_leaves,
-                "--vrf-slots=" + network_params.vrf_slots,
-            ]
-        )
-        if network_params.xmss_cache_url != "":
-            cmd.append("--xmss-cache-url=" + network_params.xmss_cache_url)
-
     keymanager_api_cmd = [
         "--validator-api-enabled=true",
         "--validator-api-host-allowlist=*",

@@ -119,13 +119,13 @@ DEFAULT_NETWORK_ID = "3151908"
 # Ranges of the keys that are built at launch
 DEFAULT_XMSS_LEAVES = "0:16383"
 DEFAULT_VRF_SLOTS = "0:16383"
-# The published leanVM 0.25 keys of DEFAULT_MNEMONIC on DEFAULT_NETWORK_ID
+# The published keys of DEFAULT_MNEMONIC on DEFAULT_NETWORK_ID, of generation 0 (ERC-8517)
 PUBLISHED_PQ_KEYS = struct(
-    dir_url="https://pq-keys.ethpandaops.io/public/v4/kurtosis/65536",
-    name="04b1a557269e5e1b-3151908-validator",
+    dir_url="https://pq-keys.ethpandaops.io/public/v5/kurtosis/65536",
+    name="04b1a557269e5e1b-3151908-validator-g0",
     count=65536,
     xmss_leaves="0:1048575",
-    vrf_slots="0:1048575",
+    vrf_slots="0:2097151",
 )
 DEFAULT_CHECKPOINTZ_IMAGE = "ethpandaops/checkpointz:latest"
 DEFAULT_SPAMOOR_IMAGE = "ethpandaops/spamoor:master"

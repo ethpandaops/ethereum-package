@@ -1002,11 +1002,11 @@ network_params:
   # Leaves that the validators' leanXMSS keys are built over, and slots that
   # their VRF keys are built over, as <first>:<last>, both included. A signature
   # uses up a leaf, and a validator cannot propose after the last slot. A key
-  # over another range is another key
-  # Default to "", which is "0:1048575", 145 days of 12-second slots, for a
-  # network on the published keys (see xmss_pubkey_url), and "0:16383", 54
-  # hours, for one that builds its keys at launch. Building takes twice as long
-  # when the range doubles
+  # over another range is another key. Both must be 0:2^b-1 (ERC-8519)
+  # Default to "", which is "0:1048575" and "0:2097151", 291 days of 12-second
+  # slots, for a network on the published keys (see xmss_pubkey_url), and
+  # "0:16383", 54 hours, for one that builds its keys at launch. Building takes
+  # twice as long when the range doubles
   xmss_leaves: ""
   vrf_slots: ""
 
@@ -1021,12 +1021,12 @@ network_params:
   # Key files that eth2-val-tools pq-keys (leanVM 0.25) built ahead of time, so
   # that no key is built at launch. They must be for this mnemonic, network_id,
   # xmss_leaves and vrf_slots, and lie in one directory under the names that
-  # pq-keys gave them: <mnemonic fingerprint>-<network_id>-validator.{json,bin,xmss,vrf}.
+  # pq-keys gave them: <mnemonic fingerprint>-<network_id>-validator-g0.{json,bin,xmss,vrf}.
   # The server must support range requests.
   # xmss_pubkey_url is the URL of the directory, for the genesis generator.
   # xmss_cache_url is the URL of the .xmss file, vrf_state_url that of the .vrf
-  # file, for the clients. The keystores are written from the files next to
-  # xmss_cache_url
+  # file, for the clients. The keystores, and the ERC-8519 key caches beside
+  # them, are written from the files next to xmss_cache_url
   # Default to "", which uses the first 65536 keys of the default mnemonic, on
   # https://pq-keys.ethpandaops.io, if the network has the default mnemonic,
   # network_id and ranges and no builders or additional_mnemonics. Any other
