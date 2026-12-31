@@ -675,7 +675,7 @@ participants:
     # Where telemetry_events go; required when they are set
     # weaver: the weaver additional service (add weaver to additional_services)
     # xatu_sentry: this participant's xatu sentry (needs xatu_sentry_enabled and an image with
-    #   an OTLP receiver, e.g. ethpandaops/xatu:izar-v1.7.3)
+    #   an OTLP receiver, e.g. ethpandaops/xatu:orb-devnet-2)
     # or an OTLP/gRPC URL, e.g. http://otel-collector:4317
     # Defaults to ""
     telemetry_receiver: ""
@@ -986,7 +986,7 @@ network_params:
   # Base fee update fraction for Electra fork (default 5007716)
   base_fee_update_fraction_electra: 5007716
 
-  # Izar fork epoch (consensus-specs v1.7.3)
+  # Izar fork epoch (consensus-specs v1.7.5)
   # Set to 0, with fulu, gloas and heze at 0, to start the network on Izar, the
   # post-quantum fork: validators are identified by leanXMSS public keys, carry
   # a VRF root and sign every duty with leanXMSS. With a later epoch, validators
@@ -994,6 +994,8 @@ network_params:
   # post-quantum key (EIP-8483) before it. With assertoor, the package
   # signs a registration for every validator into /pq-registrations of its
   # container, for a test to send. Only Prysm is tested with a later epoch.
+  # Works with the orb-devnet-2 images of Lighthouse, Prysm and Teku. Those of the
+  # other clients cannot read the ERC-8519 version 5 keystores yet
   # Changes the default images of dora and the genesis generator to ones that
   # know Izar
   # Defaults to 18446744073709551615
@@ -1011,8 +1013,8 @@ network_params:
   vrf_slots: ""
 
   # Validators in the core of the attesting set on Izar (CORE_SIZE)
-  # Defaults to 7168
-  core_size: 7168
+  # Defaults to 5120
+  core_size: 5120
 
   # Validators in the orbit of the attesting set on Izar (ORBIT_SIZE)
   # Defaults to 1024
@@ -1480,7 +1482,7 @@ zkboost_params:
 weaver_params:
   image: otel/weaver:v0.28.0
   # Registry to check against: git URL with optional @<ref> and [<sub-folder>], or archive URL
-  registry: "https://github.com/ethDreamer/pq-measurement-spec.git@90c99625547d6d0d411662acff952350d48068a4[registry]"
+  registry: "https://github.com/ethDreamer/pq-measurement-spec.git@fbd01887e8869c4a4c8415082b25b15324648a5e[registry]"
 
 # Configuration place for tempo tracing backend
 tempo_params:

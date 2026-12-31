@@ -1,13 +1,13 @@
 # Telemetry events
 
-Clients that implement the [`eth.telemetry` spec](https://github.com/ethDreamer/pq-measurement-spec) export measurement events as OTLP logs when started with `--telemetry-events`. The `orb-devnet-1` images do, on a network that starts on Izar (`izar_fork_epoch: 0`).
+Clients that implement the [`eth.telemetry` spec](https://github.com/ethDreamer/pq-measurement-spec) export measurement events as OTLP logs when started with `--telemetry-events`. The `orb-devnet-2` images do, on a network that starts on Izar (`izar_fork_epoch: 0`).
 
 ## Configuration
 
 ```yaml
 participants:
   - cl_type: lighthouse
-    cl_image: ethpandaops/lighthouse:orb-devnet-1
+    cl_image: ethpandaops/lighthouse:orb-devnet-2
     xatu_sentry_enabled: true
     telemetry_events: [cl, orbit, cl-attestation, cl-ptc, bandwidth]
     telemetry_receiver: xatu_sentry
@@ -16,22 +16,20 @@ additional_services:
   - xatu
 ```
 
-A client exits at startup when it doesn't support a family in `telemetry_events`. The `orb-devnet-1` images support:
+A client exits at startup when it doesn't support a family in `telemetry_events`. The `orb-devnet-2` images support:
 
 | `cl_type` | `telemetry_events` |
 | --- | --- |
-| ethlambda, prysm, teku | `cl`, `orbit`, `cl-attestation`, `cl-ptc` |
-| grandine, lodestar, nimbus | `cl`, `orbit`, `cl-attestation` |
+| prysm, teku | `cl`, `orbit`, `cl-attestation`, `cl-ptc` |
 | lighthouse | `cl`, `orbit`, `cl-attestation`, `cl-ptc`, `bandwidth` |
-| silver | `cl`, `orbit`, `cl-attestation`, `pq`, `bandwidth` |
 
 `telemetry_receiver` is one of:
 
-- `xatu_sentry`: the participant's own xatu sentry. Needs `xatu_sentry_enabled` and an image with the OTLP receiver that decodes Izar blocks (`xatu_sentry_params.xatu_sentry_image` and `xatu_params.image: ethpandaops/xatu:izar-v1.7.3`).
+- `xatu_sentry`: the participant's own xatu sentry. Needs `xatu_sentry_enabled` and an image with the OTLP receiver that decodes Izar blocks (`xatu_sentry_params.xatu_sentry_image` and `xatu_params.image: ethpandaops/xatu:orb-devnet-2`).
 - `weaver`: the `weaver` additional service, which checks every record against the spec's registry with [Weaver](https://github.com/open-telemetry/weaver) `registry live-check`.
 - An OTLP/gRPC URL, such as `http://otel-collector:4317`.
 
-The beacon node gets `--telemetry-events`, the `OTEL_EXPORTER_OTLP_*` settings for logs and metrics, `eth.node.id=<index>-<cl_type>-<el_type>` and `OTEL_SERVICE_NAME=<kurtosis service name>`. With `orbit`, the validator clients of ethlambda, lighthouse, lodestar and silver get the same for that family. Your own values in `cl_extra_env_vars` / `vc_extra_env_vars` win.
+The beacon node gets `--telemetry-events`, the `OTEL_EXPORTER_OTLP_*` settings for logs and metrics, `eth.node.id=<index>-<cl_type>-<el_type>` and `OTEL_SERVICE_NAME=<kurtosis service name>`. With `orbit`, the validator client of lighthouse gets the same for that family. Your own values in `cl_extra_env_vars` / `vc_extra_env_vars` win.
 
 ## Checking a different spec version
 
@@ -52,7 +50,7 @@ weaver_params:
 
 A fork or an unmerged branch works the same way: `https://github.com/<you>/pq-measurement-spec.git@<branch>[registry]`. A branch is resolved when the `weaver` service starts. `telemetry_summary` below takes its rows from that registry, so new events show up without changing it.
 
-[`.github/tests/examples/telemetry-events.yaml`](../.github/tests/examples/telemetry-events.yaml) sends the telemetry of all eight clients to ClickHouse through xatu.
+[`.github/tests/examples/telemetry-events.yaml`](../.github/tests/examples/telemetry-events.yaml) sends the telemetry of Lighthouse, Prysm and Teku to ClickHouse through xatu.
 
 ## Reading the results
 
@@ -127,7 +125,7 @@ curl -s "$(kurtosis port print telemetry xatu-sentry-1-prysm-geth http)/metrics"
 
 ```bash
 docker run --rm -p 4317:4317 -p 4320:4320 otel/weaver:v0.28.0 registry live-check \
-  -r 'https://github.com/ethDreamer/pq-measurement-spec.git@90c99625547d6d0d411662acff952350d48068a4[registry]' \
+  -r 'https://github.com/ethDreamer/pq-measurement-spec.git@fbd01887e8869c4a4c8415082b25b15324648a5e[registry]' \
   --otlp-grpc-address 0.0.0.0 --otlp-grpc-port 4317 --admin-port 4320 --inactivity-timeout 0
 
 OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=http://127.0.0.1:4317 \

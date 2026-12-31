@@ -92,8 +92,7 @@ def get_config(
     if is_pq:
         cmd.extend(
             [
-                "--xmss-leaves=" + network_params.xmss_leaves,
-                "--vrf-slots=" + network_params.vrf_slots,
+                "--pq-allow-pruned-keys",
                 "--init-signing-protection",
             ]
         )
@@ -113,8 +112,6 @@ def get_config(
                 ),
             ]
         )
-        if network_params.xmss_cache_url != "":
-            cmd.append("--xmss-cache-url=" + network_params.xmss_cache_url)
     if remote_signer_context == None and network_params.izar_fork_epoch != 0:
         cmd.extend(
             [

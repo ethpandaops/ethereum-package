@@ -113,7 +113,7 @@ DEFAULT_DORA_IMAGE = "ethpandaops/dora:master"
 # Defaults on Izar until Dora and the genesis generator release their Izar support
 DEFAULT_DORA_IZAR_IMAGE = "ethpandaops/dora:pk910-izar-v1.7.0-latest"
 DEFAULT_ETHEREUM_GENESIS_GENERATOR_IZAR_IMAGE = (
-    "ghcr.io/ethpandaops/ethereum-genesis-generator:master"
+    "ghcr.io/ethpandaops/ethereum-genesis-generator:orb-devnet-2"
 )
 DEFAULT_NETWORK_ID = "3151908"
 # Ranges of the keys that are built at launch
@@ -135,7 +135,7 @@ DEFAULT_ASSERTOOR_IMAGE = "ethpandaops/assertoor:master"
 DEFAULT_SNOOPER_IMAGE = "ethpandaops/rpc-snooper:latest"
 DEFAULT_BOOTNODOOR_IMAGE = "ethpandaops/bootnodoor:latest"
 DEFAULT_WEAVER_IMAGE = "otel/weaver:v0.28.0"
-DEFAULT_WEAVER_REGISTRY = "https://github.com/ethDreamer/pq-measurement-spec.git@90c99625547d6d0d411662acff952350d48068a4[registry]"
+DEFAULT_WEAVER_REGISTRY = "https://github.com/ethDreamer/pq-measurement-spec.git@fbd01887e8869c4a4c8415082b25b15324648a5e[registry]"
 WEAVER_SERVICE_NAME = "weaver"
 WEAVER_OTLP_GRPC_PORT = 4317
 WEAVER_ADMIN_PORT = 4320
